@@ -27,7 +27,7 @@ final class Settings: ObservableObject {
         waveDetail = store.object(forKey: "waveDetail") as? Int ?? 0
         squareBars = store.object(forKey: "squareBars") as? Int ?? 4
         jogMode = store.object(forKey: "jogMode") as? Int ?? 0
-        touchInverted = store.object(forKey: "touchInverted") as? Bool ?? true
+        touchInverted = store.object(forKey: "touchInverted") as? Bool ?? false
         jogNormal = store.object(forKey: "jogNormal") as? Double ?? 6
         bendStrength = store.object(forKey: "bendStrength") as? Double ?? 0.1
         quantize = store.object(forKey: "quantize") as? Bool ?? true

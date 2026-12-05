@@ -83,6 +83,8 @@ final class DeckModel: ObservableObject {
     @Published var fxKind: FXKind = .echo
     @Published var fxOn = false
     @Published var fxDepth = 0.5
+    @Published var fxMix = 0.9
+    @Published var fxBand: FXBand = .all
     @Published var fxBeats = 1.0
     @Published var fxMeter = 0.0
     @Published var filter = 0.0
@@ -96,6 +98,7 @@ final class DeckModel: ObservableObject {
     @Published var lastMIDI = "—"
     @Published var midiLog: [String] = []
     @Published var touchReported = false        // raw sensor state, for the setup screen
+    @Published var vinylRamp = 0.0              // VINYL SPEED ADJUST, секунды
     @Published var error: String?
 
     // Library queue, so the CDJ's knob can browse what the screen shows.
@@ -132,7 +135,9 @@ final class DeckModel: ObservableObject {
     /// Pushes the setup screen's values into the engine.
     func apply() {
         let c = core
-        c.jogMode = JogMode(rawValue: settings.jogMode) ?? .vinyl
+        let newMode = JogMode(rawValue: settings.jogMode) ?? .vinyl
+        if newMode != c.jogMode { c.touched = false; c.scratch = 0 }
+        c.jogMode = newMode
         c.touchInverted = settings.touchInverted
         c.jogNormal = settings.jogNormal
         c.bendStrength = settings.bendStrength
@@ -246,12 +251,13 @@ final class DeckModel: ObservableObject {
         let c = core
         switch button {
         case .play where down:
-            if previewing { previewing = false } else { c.playing.toggle() }
+            startOrPause()
         case .cue:
             if down {
                 if c.playing {
                     c.playing = false; c.motor = 0; c.position = cuePoint
                 } else if abs(c.position - cuePoint) < c.fileRate * 0.05 {
+                    c.releaseHolds()
                     previewing = true; c.playing = true; c.motor = 1
                 } else {
                     cuePoint = c.snap(c.position)
@@ -302,6 +308,26 @@ final class DeckModel: ObservableObject {
     }
 
     // MARK: Transport commands
+
+    /// PLAY: если играет — пауза, если нет — играть. Перед запуском снимаем всё,
+    /// что держит скорость на нуле (рука на блине, поиск, торможение, превью
+    /// по CUE), и с конца трека возвращаемся на метку, иначе дека выглядит
+    /// мёртвой: кнопку жмёшь, а ничего не происходит.
+    func startOrPause() {
+        let c = core
+        if c.playing && !previewing {
+            c.playing = false
+        } else {
+            previewing = false
+            if fxOn && fxKind == .brake { setFXOn(false) }   // иначе экран врёт
+            c.releaseHolds()
+            if c.frames > 2 && c.position >= Double(c.frames - 2) {
+                c.position = min(max(0, cuePoint), Double(c.frames - 2))
+            }
+            c.playing = true
+        }
+        refresh()
+    }
 
     func setRange(_ range: Int) {
         settings.tempoRange = range
@@ -441,6 +467,16 @@ final class DeckModel: ObservableObject {
     func setFXDepth(_ depth: Double) {
         fxDepth = depth
         core.fx.depth = depth
+    }
+
+    func setFXMix(_ mix: Double) {
+        fxMix = mix
+        core.fx.mix = mix
+    }
+
+    func setFXBand(_ band: FXBand) {
+        fxBand = band
+        core.fx.band = band
     }
 
     func setFXBeats(_ beats: Double) {
@@ -634,6 +670,7 @@ final class DeckModel: ObservableObject {
         update(\.loopBeats, c.loopBeats)
         update(\.level, c.peak)
         update(\.fxMeter, c.fx.meter)
+        update(\.vinylRamp, c.rampSeconds)
         update(\.beatFrames, c.bpm > 0 ? c.beatFrames : 0)
         update(\.firstBeat, c.firstBeat)
         guard c.frames > 0 else { return }

@@ -57,6 +57,21 @@ enum FXKind: Int, CaseIterable, Identifiable {
 /// colour filter and one beat effect. Parameters are plain variables written
 /// from the screen or the MIDI thread and read on the audio thread; a value
 /// that arrives a buffer late is inaudible, and nothing here ever blocks.
+/// Полоса, по которой работает эффект. Остальной спектр идёт мимо сухим,
+/// как band-isolate у Beat FX на DJM.
+enum FXBand: Int, CaseIterable, Identifiable {
+    case all = 0, low, mid, high
+    var id: Int { rawValue }
+    var name: String {
+        switch self {
+        case .all: return "ВЕСЬ"
+        case .low: return "НИЗ"
+        case .mid: return "СЕРЕД"
+        case .high: return "ВЕРХ"
+        }
+    }
+}
+
 final class FXEngine {
     // Mixer.
     var trim = 1.0              // 0...2
@@ -68,7 +83,9 @@ final class FXEngine {
     // Beat effect.
     var kind: FXKind = .echo
     var on = false
-    var depth = 0.5             // 0...1
+    var depth = 0.5             // 0...1, сила эффекта: обратная связь, хвост, глубина
+    var mix = 0.9               // 0...1, сколько эффекта слышно
+    var band: FXBand = .all
     var beats = 1.0             // beat multiple of the effect time
     var beatSeconds = 0.5       // one beat of the playing track, in seconds
 
@@ -79,6 +96,7 @@ final class FXEngine {
     private var ready = false
 
     private var isoL = Isolator(), isoR = Isolator()
+    private var splitL = Isolator(), splitR = Isolator()
     private var filterL = SVF(), filterR = SVF()
     private var delayL: DelayLine?, delayR: DelayLine?
     private var spiralL: DelayLine?, spiralR: DelayLine?
@@ -113,6 +131,8 @@ final class FXEngine {
         reverb = Reverb(rate: rate)
         isoL.prepare(rate: rate)
         isoR.prepare(rate: rate)
+        splitL.prepare(rate: rate)
+        splitR.prepare(rate: rate)
         gateGain = Smoothed(1, ms: 4, rate: rate)
         wetAmount = Smoothed(0, ms: 25, rate: rate)
         cutoff = Smoothed(0, ms: 30, rate: rate)
@@ -153,7 +173,8 @@ final class FXEngine {
         let beat = min(max(beatSeconds, 0.05), 4)
         let beats = min(max(self.beats, 0.03125), 8)
         let periodFrames = min(max(beat * beats * rate, 32), rate * 3.9)
-        let targetWet = active ? depth : 0
+        let targetWet = active ? min(max(mix, 0), 1) : 0
+        let band = self.band
         let lowG = min(max(low, 0), 2), midG = min(max(mid, 0), 2), highG = min(max(high, 0), 2)
         let trimG = min(max(trim, 0), 2)
         let color = min(max(colorFilter, -1), 1)
@@ -192,6 +213,22 @@ final class FXEngine {
                 let (loR, _, hiR) = filterR.process(dr)
                 dl = color >= 0 ? hiL : loL
                 dr = color >= 0 ? hiR : loR
+            }
+
+            // Эффект только по одной полосе: остальное пойдёт мимо и
+            // вернётся в сумму нетронутым.
+            var restL = 0.0, restR = 0.0
+            if band != .all {
+                let a = splitL.split(dl), b = splitR.split(dr)
+                switch band {
+                case .low:  dl = a.low;  restL = a.mid + a.high
+                            dr = b.low;  restR = b.mid + b.high
+                case .mid:  dl = a.mid;  restL = a.low + a.high
+                            dr = b.mid;  restR = b.low + b.high
+                case .high: dl = a.high; restL = a.low + a.mid
+                            dr = b.high; restR = b.low + b.mid
+                case .all:  break
+                }
             }
 
             let wet = wetAmount.next(targetWet)
@@ -315,8 +352,8 @@ final class FXEngine {
                 captureR.write(Float(dr))
             }
 
-            l[i] = Float(softClip(outL))
-            r[i] = Float(softClip(outR))
+            l[i] = Float(softClip(outL + restL))
+            r[i] = Float(softClip(outR + restR))
         }
 
         meter = min(1, work)
@@ -324,6 +361,7 @@ final class FXEngine {
 
     func reset() {
         isoL.reset(); isoR.reset()
+        splitL.reset(); splitR.reset()
         filterL.reset(); filterR.reset()
         delayL?.clear(); delayR?.clear()
         spiralL?.clear(); spiralR?.clear()

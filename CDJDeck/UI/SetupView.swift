@@ -68,12 +68,22 @@ struct SetupView: View {
                             settings.jogMode = $0
                         }
                         SettingToggle(title: "Инвертировать касание",
-                                      hint: "Включите, если индикатор ниже показывает «касание» когда руки на блине нет.",
+                                      hint: "Нужно только если индикатор «КАСАНИЕ С CDJ» горит, когда руки на блине нет. По записи с вашего CDJ сенсор обычный, так что по умолчанию выключено: с включённым дека не поедет.",
                                       value: $settings.touchInverted)
                         HStack(spacing: 8) {
                             indicator("КАСАНИЕ С CDJ", on: model.touchReported, color: Theme.purple)
                             indicator("СКРЕТЧ В ДЕКЕ", on: model.touched, color: Theme.orange)
                         }
+                        HStack(spacing: 6) {
+                            Text("РАЗГОН И ТОРМОЖЕНИЕ БЛИНА").font(.ui(10)).tracking(0.5)
+                            Spacer(minLength: 0)
+                            Text(String(format: "%.2f с", model.vinylRamp)).font(.mono(12))
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .card(radius: 10, fill: t.inset)
+                        Text("Значение приходит с ручки VINYL SPEED ADJUST на CDJ. Если старт и стоп вялые — крутите её влево.")
+                            .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
                         SettingSlider(title: "Калибровка скорости блина",
                                       hint: "Крутите блин в режиме VINYL и двигайте ползунок, пока скретч не совпадёт с рукой.",
                                       range: 2...20, format: { String(format: "%.1f", $0) },

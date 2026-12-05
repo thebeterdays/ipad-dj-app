@@ -93,11 +93,18 @@ struct Isolator {
         hiA.highpass(3000, rate); hiB.highpass(3000, rate)
     }
 
+    /// Три полосы по отдельности: нужно, когда эффект работает только по одной.
     @inline(__always)
-    mutating func process(_ x: Double, low: Double, mid: Double, high: Double) -> Double {
+    mutating func split(_ x: Double) -> (low: Double, mid: Double, high: Double) {
         let l = lowB.process(lowA.process(x))
         let m = midLoB.process(midLoA.process(midHiB.process(midHiA.process(x))))
         let h = hiB.process(hiA.process(x))
+        return (l, m, h)
+    }
+
+    @inline(__always)
+    mutating func process(_ x: Double, low: Double, mid: Double, high: Double) -> Double {
+        let (l, m, h) = split(x)
         return l * low + m * mid + h * high
     }
 

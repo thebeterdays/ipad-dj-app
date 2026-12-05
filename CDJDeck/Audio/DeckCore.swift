@@ -156,6 +156,17 @@ final class DeckCore {
         }
     }
 
+    /// Снимает всё, что может держать деку на нуле: рука на блине, поиск,
+    /// торможение, подталкивание. Нужна кнопке PLAY, чтобы она всегда работала,
+    /// даже если какое-то сообщение от CDJ потерялось или пришло наоборот.
+    func releaseHolds() {
+        touched = false
+        scratch = 0
+        bend = 0
+        search = 0
+        brakeHold = false
+    }
+
     func touch(_ down: Bool) {
         let real = touchInverted ? !down : down
         touched = real && jogMode == .vinyl
@@ -167,7 +178,8 @@ final class DeckCore {
         // The knob jitters by a step or two even when nobody touches it.
         guard abs(value - vinylKnob) > 2 || value == 0 || value == 127 else { return }
         vinylKnob = value
-        rampSeconds = Double(value) / 127 * 3
+        // Верхняя граница 2 с: при 3 с старт выглядит как «кнопка не работает».
+        rampSeconds = Double(value) / 127 * 2
     }
 
     // MARK: Audio thread
