@@ -36,10 +36,16 @@ struct Theme {
     static let green = Color(hex: 0x1FA64A)
     static let purple = Color(hex: 0x6D3FE0)
     static let graphite = Color(hex: 0x2B2B28)
+    static let red = Color(hex: 0xE23B2E)
     static let ink = Color(hex: 0x151515)     // text on bright accents
 
     static let cueColors: [Color] = [orange, blue, graphite, lime, yellow, pink, cyan, purple]
     static let cueWhiteText: Set<Int> = [1, 2, 7]
+
+    // Waveform bands, read like Rekordbox: bass warm, highs cold.
+    static let bandLow = Color(hex: 0xFF7A33)
+    static let bandMid = Color(hex: 0xC6F135)
+    static let bandHigh = Color(hex: 0x6ED8F0)
 }
 
 extension Color {
@@ -64,7 +70,7 @@ extension EnvironmentValues {
 }
 
 extension Font {
-    /// The design uses Space Grotesk and JetBrains Mono; system fonts stand in for now.
+    /// The design uses Space Grotesk and JetBrains Mono; system fonts stand in.
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
         .system(size: size, weight: weight)
     }
@@ -91,30 +97,5 @@ extension View {
     }
     func panel() -> some View {
         padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).card()
-    }
-}
-
-/// Square-ish button used across the bottom panels.
-struct PadButton: View {
-    @Environment(\.theme) var t
-    let title: String
-    var on = false
-    var onColor = Theme.lime
-    var enabled = true
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.ui(14, on ? .bold : .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
-                .foregroundColor(on ? Theme.ink : t.text)
-                .card(radius: 12, fill: on ? onColor : t.inset)
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
     }
 }
