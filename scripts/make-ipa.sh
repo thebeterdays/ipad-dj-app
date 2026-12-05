@@ -3,6 +3,8 @@
 # через Sideloadly (Xcode 27 на iPadOS 16 устанавливать не умеет).
 # Запуск: ./scripts/make-ipa.sh
 set -e
+# PATH может быть урезан настройками оболочки, а xcodebuild и zip лежат в /usr/bin
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 cd "${0:a:h}/.."
 ROOT="$PWD"
 DD="$ROOT/build/DerivedData"
