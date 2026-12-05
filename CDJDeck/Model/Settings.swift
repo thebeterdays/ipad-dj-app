@@ -23,7 +23,7 @@ final class Settings: ObservableObject {
     init() {
         theme = store.object(forKey: "theme") as? Int ?? 0
         jogMode = store.object(forKey: "jogMode") as? Int ?? 0
-        touchInverted = store.object(forKey: "touchInverted") as? Bool ?? false
+        touchInverted = store.object(forKey: "touchInverted") as? Bool ?? true
         jogNormal = store.object(forKey: "jogNormal") as? Double ?? 6
         bendStrength = store.object(forKey: "bendStrength") as? Double ?? 0.1
         quantize = store.object(forKey: "quantize") as? Bool ?? true
