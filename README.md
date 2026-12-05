@@ -18,24 +18,25 @@
 
 ## Сборка на Mac
 
+Xcode-проект уже собран и компилируется без ошибок: Xcode 27.2, SDK iOS 27.2, таргет iOS 16.0, только iPad, только ландшафт, Swift 5, Default Actor Isolation = nonisolated, фоновый режим звука.
+
 1. Установите Xcode из App Store.
-2. Xcode → File → New → Project → **iOS → App**. Product Name: `CDJDeck`, Interface: **SwiftUI**, Language: **Swift**. Storage: None, галочки тестов снять.
-3. В левой панели удалите созданные `ContentView.swift` и `CDJDeckApp.swift` (Move to Trash).
-4. Перетащите в проект все `.swift` из этой папки (7 файлов). В окне поставьте **Copy items if needed**.
-5. Нажмите на проект (синяя иконка сверху) → цель **CDJDeck**:
-   - **General → Minimum Deployments: iOS 16.0.**
-   - **General → Supported Destinations:** оставьте только iPad.
-   - **General → Deployment Info → iPad Orientation:** только Landscape Left и Landscape Right.
-   - **Build Settings**, найдите **Default Actor Isolation** и поставьте **nonisolated** (если такого пункта нет, пропустите). Там же **Swift Language Version: Swift 5**.
-   - **Signing & Capabilities → Team:** Add an Account… → ваш Apple ID → выберите «(Personal Team)». Bundle Identifier сделайте уникальным, например `com.вашеимя.cdjdeck` (латиницей).
-6. Подключите iPad к Mac кабелем, на iPad нажмите «Доверять».
-7. На iPad: **Настройки → Конфиденциальность и безопасность → Режим разработчика → Вкл.** (появится после подключения к Xcode, iPad перезагрузится).
-8. В Xcode сверху выберите ваш iPad и нажмите ▶ (Run).
-9. Если iPad пишет «Ненадёжный разработчик»: **Настройки → Основные → VPN и управление устройством** → ваш Apple ID → Доверять.
+2. Откройте `CDJDeck.xcodeproj`.
+3. Нажмите на проект (синяя иконка сверху) → цель **CDJDeck** → **Signing & Capabilities → Team:** Add an Account… → ваш Apple ID → выберите «(Personal Team)». Если Xcode ругается на Bundle Identifier, поменяйте `com.thebeterdays.cdjdeck` на свой.
+4. Подключите iPad к Mac кабелем, на iPad нажмите «Доверять».
+5. На iPad: **Настройки → Конфиденциальность и безопасность → Режим разработчика → Вкл.** (появится после подключения к Xcode, iPad перезагрузится).
+6. В Xcode сверху выберите ваш iPad и нажмите ▶ (Run).
+7. Если iPad пишет «Ненадёжный разработчик»: **Настройки → Основные → VPN и управление устройством** → ваш Apple ID → Доверять.
 
 Без платного аккаунта разработчика приложение работает 7 дней, потом снова нажмите Run в Xcode.
 
-Если Xcode показал ошибки, скопируйте их текст и пришлите: исправлю.
+Проверить, что всё компилируется, можно и без iPad, из терминала:
+
+```bash
+xcodebuild -project CDJDeck.xcodeproj -scheme CDJDeck -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+```
+
+Все исходники лежат в папке `CDJDeck/`. Папка синхронизированная: новый `.swift` достаточно положить туда, в проект добавлять руками не нужно.
 
 ## Подключение для игры
 
