@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CDJ-850: запись MIDI</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;padding:16px;background:#16171b;color:#eee;font:16px/1.45 system-ui,sans-serif;max-width:760px;margin-inline:auto}
+  h1{font-size:20px}
+  button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid #555;background:#2a2c33;color:#eee;cursor:pointer}
+  button.main{background:#e86a12;border-color:#e86a12;color:#fff}
+  .card{background:#1f2127;border-radius:12px;padding:16px;margin:12px 0}
+  #step{font-size:26px;font-weight:700;margin:4px 0}
+  #hint{color:#aaa}
+  #got{font:14px ui-monospace,monospace;white-space:pre-wrap;min-height:80px}
+  #log{font:12px ui-monospace,monospace;white-space:pre;overflow:auto;height:140px;color:#9c9}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .warn{color:#ffb454}
+  select,textarea{font:inherit;background:#111;color:#eee;border:1px solid #555;border-radius:6px;padding:6px}
+  textarea{width:100%;box-sizing:border-box;height:160px;font:12px ui-monospace,monospace;display:none}
+</style>
+</head>
+<body>
+<h1>CDJ-850: запись кнопок по MIDI</h1>
+
+<div class="card">
+  <div>1. Подключите CDJ по USB, включите режим PC (MIDI). 2. Нажмите «Подключить MIDI» и разрешите доступ.</div>
+  <div class="row">
+    <button class="main" id="connect">Подключить MIDI</button>
+    <select id="inputs"><option value="">Все входы</option></select>
+  </div>
+  <div id="status" class="warn">Ещё не подключено.</div>
+</div>
+
+<div class="card">
+  <div id="count"></div>
+  <div id="step"></div>
+  <div id="hint"></div>
+  <div id="got"></div>
+  <div class="row">
+    <button id="back">← Назад</button>
+    <button id="retry">Стереть и повторить (R)</button>
+    <button id="skip">Нет сигнала (S)</button>
+    <button class="main" id="next">Дальше (Enter)</button>
+  </div>
+</div>
+
+<div class="card">
+  <div>Все входящие сообщения</div>
+  <div id="log"></div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button class="main" id="save">Скачать результат (JSON)</button>
+    <button id="show">Показать текстом</button>
+    <button id="reset">Начать заново</button>
+  </div>
+  <textarea id="text" readonly></textarea>
+</div>
+
+<script>
+const STEPS = [
+  ['idle','Ничего не трогайте 5 секунд','Ловим то, что CDJ шлёт сам по себе. Потом «Дальше».'],
+  ['play','PLAY / PAUSE','Нажмите и отпустите 2 раза.'],
+  ['cue','CUE','Нажмите, подержите секунду, отпустите.'],
+  ['search_back','SEARCH ◄◄',''],['search_fwd','SEARCH ►►',''],
+  ['track_prev','TRACK SEARCH |◄◄',''],['track_next','TRACK SEARCH ►►|',''],
+  ['direction_rev','DIRECTION REV',''],
+  ['loop_1_16','Петля 1/16','Первая из четырёх чёрных кнопок.'],['loop_1_8','Петля 1/8',''],['loop_1_4','Петля 1/4',''],['loop_1_2','Петля 1/2',''],
+  ['beat_select','BEAT SELECT',''],
+  ['loop_in','IN / CUE',''],['loop_out','OUT',''],['reloop','RELOOP / EXIT',''],
+  ['call_back','CUE/LOOP CALL ◄',''],['call_fwd','CUE/LOOP CALL ►',''],['delete','DELETE',''],['memory','MEMORY',''],
+  ['usb_stop','USB STOP',''],['time_cue','TIME MODE / AUTO CUE',''],
+  ['browse','BROWSE',''],['tag_list','TAG LIST',''],['info','INFO',''],['menu','MENU / UTILITY',''],
+  ['back_btn','Кнопка «назад» у крутилки','Овальная кнопка над крутилкой выбора.'],
+  ['tag_remove','TAG TRACK / REMOVE',''],
+  ['rotary_left','Крутилка выбора: влево','3 щелчка влево.'],['rotary_right','Крутилка выбора: вправо','3 щелчка вправо.'],['rotary_push','Крутилка выбора: нажать',''],
+  ['eject','DISC EJECT',''],
+  ['vinyl_adjust','VINYL SPEED ADJUST','Крутите от края до края и обратно.'],
+  ['jog_mode','JOG MODE',''],['tempo_range','TEMPO (диапазон ±6/10/16)',''],['master_tempo','MASTER TEMPO',''],
+  ['tempo_min','Слайдер темпа: до упора вверх («−»)',''],['tempo_mid','Слайдер темпа: в центр (0)',''],['tempo_max','Слайдер темпа: до упора вниз («+»)',''],
+  ['jog_touch','Джог: коснуться верха и отпустить','Не крутить. 3 раза.'],
+  ['jog_top_fwd','Джог за ВЕРХ: медленно по часовой','Один оборот.'],
+  ['jog_top_back','Джог за ВЕРХ: медленно против часовой','Один оборот.'],
+  ['jog_top_fast','Джог за ВЕРХ: быстро по часовой','Резкий толчок, чтобы увидеть максимум.'],
+  ['jog_edge_fwd','Джог за КРАЙ: по часовой','Не касаясь верха.'],
+  ['jog_edge_back','Джог за КРАЙ: против часовой',''],
+  ['pc','Кнопка PC (может выйти из режима)','Эти три — в самом конце.'],['usb','Кнопка USB (может выйти из режима)',''],['disc','Кнопка DISC (может выйти из режима)','']
+];
+const KEY = 'cdj850-midi-v1';
+let data = {inputs:[], steps:{}};
+let pos = 0, access = null;
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { data = s.data; pos = s.pos; } } catch (e) {}
+const $ = id => document.getElementById(id);
+const hex = n => n.toString(16).toUpperCase().padStart(2,'0');
+function persist(){ try { localStorage.setItem(KEY, JSON.stringify({data,pos})); } catch (e) {} }
+
+function describe(status){
+  const t = status & 0xF0, ch = (status & 0x0F) + 1;
+  const names = {0x80:'NoteOff',0x90:'NoteOn',0xA0:'PolyAT',0xB0:'CC',0xC0:'Program',0xD0:'ChanAT',0xE0:'PitchBend'};
+  return status >= 0xF0 ? 'System ' + hex(status) : names[t] + ' ch' + ch;
+}
+
+// One entry per (status, number): enough to build a mapping even when the jog floods.
+function record(bytes){
+  const [id] = STEPS[pos] || [];
+  if (!id) return;
+  const step = data.steps[id] || (data.steps[id] = {messages:{}, first:[]});
+  delete step.skipped;
+  const [st, d1 = 0, d2 = 0] = bytes;
+  const hasNumber = (st & 0xF0) < 0xC0;           // note / CC: data1 identifies the control
+  const k = hex(st) + (hasNumber ? ' ' + hex(d1) : '');
+  const v = hasNumber ? d2 : ((st & 0xF0) === 0xE0 ? d1 | (d2 << 7) : d1);
+  const m = step.messages[k] || (step.messages[k] = {type:describe(st), number:hasNumber ? d1 : null, count:0, min:v, max:v, values:[]});
+  m.count++; m.min = Math.min(m.min, v); m.max = Math.max(m.max, v); m.last = v;
+  if (m.values.length < 40 && !m.values.includes(v)) m.values.push(v);
+  if (step.first.length < 60) step.first.push(bytes.map(hex).join(' '));
+}
+
+const logLines = [];
+function onMessage(e){
+  const sel = $('inputs').value;
+  if (sel && e.target && e.target.id !== sel) return;
+  const bytes = Array.from(e.data);
+  if (bytes[0] === 0xF8 || bytes[0] === 0xFE) return;   // clock, active sensing
+  record(bytes);
+  logLines.push(bytes.map(hex).join(' ') + '   ' + describe(bytes[0]));
+  if (logLines.length > 200) logLines.shift();
+  schedule();
+}
+
+let pending = false;
+function schedule(){ if (!pending) { pending = true; setTimeout(() => { pending = false; persist(); render(); }, 80); } }
+
+function render(){
+  const done = pos >= STEPS.length;
+  const [id, title, hint] = done ? ['', 'Готово!', 'Нажмите «Скачать результат» и пришлите файл.'] : STEPS[pos];
+  $('count').textContent = done ? '' : 'Шаг ' + (pos + 1) + ' из ' + STEPS.length;
+  $('step').textContent = title; $('hint').textContent = hint;
+  const s = data.steps[id];
+  $('got').textContent = !s ? (done ? '' : 'Жду сигнал…') : s.skipped ? 'Отмечено: нет сигнала' :
+    Object.entries(s.messages).map(([k,m]) => '✓ ' + k + '  ' + m.type + '  ×' + m.count + '  значения ' + m.min + '…' + m.max).join('\n');
+  $('log').textContent = logLines.slice(-60).join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function listInputs(){
+  const inputs = Array.from(access.inputs.values());
+  const sel = $('inputs'), cur = sel.value;
+  sel.length = 1;
+  inputs.forEach(i => { sel.add(new Option(i.name, i.id)); i.onmidimessage = onMessage; });
+  sel.value = inputs.some(i => i.id === cur) ? cur : '';
+  data.inputs = inputs.map(i => ({name:i.name, manufacturer:i.manufacturer}));
+  data.outputs = Array.from(access.outputs.values()).map(o => ({name:o.name, manufacturer:o.manufacturer}));
+  $('status').textContent = inputs.length ? 'Найдено: ' + inputs.map(i => i.name).join(', ')
+    : 'MIDI-устройств не видно. Проверьте кабель и режим PC на проигрывателе.';
+}
+
+$('connect').onclick = async () => {
+  if (!navigator.requestMIDIAccess) { $('status').textContent = 'Этот браузер не умеет MIDI. Откройте файл в Google Chrome.'; return; }
+  try { access = await navigator.requestMIDIAccess(); access.onstatechange = listInputs; listInputs(); }
+  catch (e) { $('status').textContent = 'Доступ к MIDI не дан: ' + e.message; }
+};
+function go(n){ pos = Math.max(0, Math.min(STEPS.length, n)); persist(); render(); }
+$('next').onclick = () => go(pos + 1);
+$('back').onclick = () => go(pos - 1);
+$('retry').onclick = () => { if (STEPS[pos]) delete data.steps[STEPS[pos][0]]; persist(); render(); };
+$('skip').onclick = () => { if (STEPS[pos]) data.steps[STEPS[pos][0]] = {skipped:true, messages:{}, first:[]}; go(pos + 1); };
+$('reset').onclick = () => { if (confirm('Стереть всю запись?')) { data = {inputs:data.inputs, outputs:data.outputs, steps:{}}; logLines.length = 0; go(0); } };
+const result = () => JSON.stringify({device:'CDJ-850', recorded:new Date().toISOString(), ...data}, null, 1);
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([result()], {type:'application/json'}));
+  a.download = 'cdj850-midi.json'; a.click();
+};
+$('show').onclick = () => { $('text').style.display = 'block'; $('text').value = result(); $('text').select(); };
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === 'Enter') { e.preventDefault(); $('next').click(); }
+  else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) $('retry').click();
+  else if (e.code === 'KeyS' && !e.metaKey && !e.ctrlKey) $('skip').click();
+});
+// Keep Enter from also "clicking" whichever button has focus.
+document.querySelectorAll('button').forEach(b => b.addEventListener('mouseup', () => b.blur()));
+render();
+</script>
+</body>
+</html>
