@@ -43,6 +43,7 @@ final class DeckModel: ObservableObject {
     @Published var midPeaks: [Float] = []
     @Published var highPeaks: [Float] = []
     @Published var overview: [Float] = []
+    @Published var waveToken = 0                // меняется только при смене трека
     @Published var overviewLow: [Float] = []
     @Published var overviewHigh: [Float] = []
     @Published var fileRate = 44_100.0
@@ -542,6 +543,7 @@ final class DeckModel: ObservableObject {
         trackFormat = "МУЗЫКА слева: выбрать трек"
         peaks = []; lowPeaks = []; midPeaks = []; highPeaks = []
         overview = []; overviewLow = []; overviewHigh = []
+        waveToken += 1
         totalFrames = 0
         bpm = 0
         hotCues = Array(repeating: nil, count: 8)
@@ -604,6 +606,7 @@ final class DeckModel: ObservableObject {
         overview = track.overview
         overviewLow = track.overviewLow
         overviewHigh = track.overviewHigh
+        waveToken += 1
         loading = false
         error = nil
         if settings.slipOnLoad { setSlip(true) }
@@ -643,7 +646,8 @@ final class DeckModel: ObservableObject {
             let beats = (c.position - c.firstBeat) / c.beatFrames
             if beats >= 0 {
                 let index = Int(beats)
-                update(\.beatText, "\(index / 4 + 1).\(index % 4 + 1)")
+                let perSquare = 4 * max(1, settings.squareBars)
+                update(\.beatText, "\(index / perSquare + 1).\(index % perSquare / 4 + 1).\(index % 4 + 1)")
             } else {
                 update(\.beatText, "—")
             }

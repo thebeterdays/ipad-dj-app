@@ -30,7 +30,17 @@ iPad Pro 9.7" (1-е поколение, iPadOS 16, 1024×768 ландшафт) �
 
 `MIDI/` — `CDJ850.swift` (декодер), `MIDIInput.swift` (CoreMIDI, running status).
 
-`UI/` — `RootView.swift` (сайдбар, 4 экрана, импортеры), `PlayerView.swift`, `EffectsView.swift`, `LibraryView.swift`, `SetupView.swift`, `Waveforms.swift`, `Components.swift`, `Theme.swift`.
+`UI/` — `RootView.swift` (сайдбар, 4 экрана, импортеры), `PlayerView.swift`, `EffectsView.swift`, `LibraryView.swift`, `SetupView.swift`, `Waveforms.swift`, `WaveDraw.swift`, `Components.swift`, `Theme.swift`.
+
+Волны: `WaveDraw.swift` — чистое рисование, без модели и без UIKit (вход — `ZoomInput` / `OverviewInput` / `WaveStyle`, выход — `GraphicsContext`). `Waveforms.swift` — тонкие обёртки SwiftUI поверх него. Такое разделение нужно, чтобы отрисовку можно было прогнать на Mac и посмотреть картинку:
+
+```bash
+swiftc -o /tmp/wave-preview scripts/wave-preview.swift CDJDeck/UI/WaveDraw.swift && /tmp/wave-preview /tmp/wave.png
+```
+
+Скрипт синтезирует трек 128 BPM и рисует лист: тёмная и светлая тема, 8 и 32 секунды, разная плотность, обзор. Проверять им любые правки геометрии — дешевле, чем цикл пересборки и Sideloadly.
+
+Производительность волны (жалоба «как будто лагает»): профиль волны — три залитых фигуры вместо ~1400 прямоугольников, ширина столбика из настройки `waveDetail`; обзор трека разделён на статичный слой (`OverviewBars`, `Equatable` по `model.waveToken`, перерисовывается раз на трек) и дешёвый подвижный слой с бегунком. Раньше 600 столбиков перерисовывались 30 раз в секунду только потому, что двигался бегунок.
 
 Дизайн: canvas «CDJ-850 Companion» (claude.ai artifact `QWpBXmxofXQ1EiNVy9nQFL`). Шрифты дизайна (Space Grotesk, JetBrains Mono) заменены системными.
 

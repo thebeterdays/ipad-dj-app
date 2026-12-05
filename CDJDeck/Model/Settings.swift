@@ -6,6 +6,8 @@ final class Settings: ObservableObject {
     private let store = UserDefaults.standard
 
     @Published var theme: Int { didSet { store.set(theme, forKey: "theme") } }
+    @Published var waveDetail: Int { didSet { store.set(waveDetail, forKey: "waveDetail") } }
+    @Published var squareBars: Int { didSet { store.set(squareBars, forKey: "squareBars") } }
     @Published var jogMode: Int { didSet { store.set(jogMode, forKey: "jogMode") } }
     @Published var touchInverted: Bool { didSet { store.set(touchInverted, forKey: "touchInverted") } }
     @Published var jogNormal: Double { didSet { store.set(jogNormal, forKey: "jogNormal") } }
@@ -22,6 +24,8 @@ final class Settings: ObservableObject {
 
     init() {
         theme = store.object(forKey: "theme") as? Int ?? 0
+        waveDetail = store.object(forKey: "waveDetail") as? Int ?? 0
+        squareBars = store.object(forKey: "squareBars") as? Int ?? 4
         jogMode = store.object(forKey: "jogMode") as? Int ?? 0
         touchInverted = store.object(forKey: "touchInverted") as? Bool ?? true
         jogNormal = store.object(forKey: "jogNormal") as? Double ?? 6

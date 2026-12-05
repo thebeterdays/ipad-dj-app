@@ -47,6 +47,21 @@ struct SetupView: View {
                                    selected: settings.theme, height: 36) { settings.theme = $0 }
                     }
 
+                    group("ВОЛНА") {
+                        SegmentRow(options: [(0, "ПРОЩЕ"), (1, "СРЕДНЕ"), (2, "ПОДРОБНО")],
+                                   selected: settings.waveDetail, color: Theme.cyan, height: 36) {
+                            settings.waveDetail = $0
+                        }
+                        Text("«Проще» — шире столбики и меньше работы на кадр: волна едет ровнее. «Подробно» показывает отдельные удары, но плотнее.")
+                            .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
+                        SegmentRow(options: [(4, "КВАДРАТ = 4 ТАКТА"), (8, "8 ТАКТОВ")],
+                                   selected: settings.squareBars, color: Theme.lime, height: 36) {
+                            settings.squareBars = $0
+                        }
+                        Text("Под волной полоса битов: точка — четверть, квадратик — такт, большой квадрат с номером — начало квадрата. Чётные квадраты подсвечены фоном.")
+                            .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
+                    }
+
                     group("ДЖОГ") {
                         SegmentRow(options: [(0, "VINYL: касание скретчит"), (1, "CDJ: только подталкивание")],
                                    selected: settings.jogMode, color: Theme.cyan, height: 36) {
