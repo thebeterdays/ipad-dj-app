@@ -38,6 +38,7 @@ final class DeckModel: ObservableObject {
     @Published var trackTitle = "Нет трека"
     @Published var trackArtist = ""
     @Published var trackFormat = "МУЗЫКА слева: выбрать трек"
+    @Published var cover: UIImage?
     @Published var peaks: [Float] = []
     @Published var lowPeaks: [Float] = []
     @Published var midPeaks: [Float] = []
@@ -88,6 +89,9 @@ final class DeckModel: ObservableObject {
     @Published var fxBeats = 1.0
     @Published var fxMeter = 0.0
     @Published var filter = 0.0
+    @Published var colorKind: ColorFX = .filter
+    @Published var filterLatched = false        // палец отпущен, а фильтр остался
+    @Published var fxLatched = false
     @Published var lowGain = 1.0
     @Published var midGain = 1.0
     @Published var highGain = 1.0
@@ -106,12 +110,14 @@ final class DeckModel: ObservableObject {
     @Published var queueIndex = 0
 
     // The file and folder pickers live at the root; any screen can open them.
+    @Published var fxPadOpen = false            // большой пад поверх плеера
     @Published var pickingFile = false
     @Published var pickingFolder = false
 
     let core = DeckCore()
     let settings: Settings
     let library = MusicLibrary()
+    let network = NetworkLibrary()
 
     private let engine = AVAudioEngine()
     private let timePitch = AVAudioUnitTimePitch()
@@ -119,6 +125,7 @@ final class DeckModel: ObservableObject {
     private var source: AVAudioSourceNode?
     private var previewing = false
     private var started = false
+    private var loadSerial = 0
     private var timer: Timer?
     private var current: TrackData?
     private var tapTimes: [Double] = []
@@ -502,6 +509,39 @@ final class DeckModel: ObservableObject {
         core.fx.colorFilter = value
     }
 
+    func setColorKind(_ kind: ColorFX) {
+        colorKind = kind
+        core.fx.colorKind = kind
+        core.fx.reset()
+    }
+
+    /// Палец отпустили: фильтр возвращается в центр, если не стоит замок.
+    func releaseFilter() {
+        if !filterLatched { setFilter(0) }
+    }
+
+    /// Палец отпустили: эффект гаснет, если не стоит замок.
+    func releaseFX() {
+        if !fxLatched { setFXOn(false) }
+    }
+
+    /// Замок на эффекте: включает его и оставляет включённым.
+    func toggleFXLatch() {
+        fxLatched.toggle()
+        setFXOn(fxLatched)
+    }
+
+    func toggleFilterLatch() {
+        filterLatched.toggle()
+        if !filterLatched { setFilter(0) }
+    }
+
+    func cycleColorKind(_ delta: Int) {
+        let all = ColorFX.allCases
+        let i = all.firstIndex(of: colorKind) ?? 0
+        setColorKind(all[(i + delta + all.count) % all.count])
+    }
+
     func setBand(low: Double? = nil, mid: Double? = nil, high: Double? = nil, trim: Double? = nil) {
         if let low { lowGain = low; core.fx.low = low }
         if let mid { midGain = mid; core.fx.mid = mid }
@@ -545,11 +585,23 @@ final class DeckModel: ObservableObject {
         }
         if let index = queue.firstIndex(of: track) { queueIndex = index }
         load(url: url, title: track.title, artist: track.artist, scoped: track.scoped)
+        // Медиатека отдаёт обложку сразу, без чтения файла.
+        if let art = track.artwork {
+            cover = Artwork.fromLibrary(art, key: track.id, side: 300)
+        }
     }
 
     func load(url: URL, title: String? = nil, artist: String? = nil, scoped: Bool = true) {
         loading = true
         error = nil
+        cover = nil
+        loadSerial += 1
+        let serial = loadSerial
+        Task { @MainActor [weak self] in
+            let picture = await Artwork.load(url: url, scoped: scoped)
+            guard let self, self.loadSerial == serial, self.cover == nil else { return }
+            self.cover = picture
+        }
         let analyse = settings.autoAnalyse
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let opened = scoped ? url.startAccessingSecurityScopedResource() : false
@@ -574,6 +626,7 @@ final class DeckModel: ObservableObject {
         let old = current
         current = nil
         c.left = nil; c.right = nil
+        cover = nil
         trackTitle = "Нет трека"
         trackArtist = ""
         trackFormat = "МУЗЫКА слева: выбрать трек"

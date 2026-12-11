@@ -6,8 +6,9 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject var model: DeckModel
     @EnvironmentObject var library: MusicLibrary
+    @EnvironmentObject var net: NetworkLibrary
     @Environment(\.theme) var t
-    @State private var source = 0            // 0 iPad, 1 playlists, 2 folders, 3 recent
+    @State private var source = 0            // 0 iPad, 1 плейлисты, 2 папки, 3 недавние, 4 сеть
     @State private var search = ""
     @State private var playlist = 0
 
@@ -34,10 +35,10 @@ struct LibraryView: View {
     var body: some View {
         VStack(spacing: 10) {
             header
-            if source == 3 {
-                recents
-            } else {
-                list
+            switch source {
+            case 3: recents
+            case 4: network
+            default: list
             }
             footer
         }
@@ -58,7 +59,8 @@ struct LibraryView: View {
     private var header: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                SegmentRow(options: [(0, "МУЗЫКА iPad"), (1, "ПЛЕЙЛИСТЫ"), (2, "ПАПКИ"), (3, "НЕДАВНИЕ")],
+                SegmentRow(options: [(0, "МУЗЫКА iPad"), (1, "ПЛЕЙЛИСТЫ"), (2, "ПАПКИ"),
+                                     (3, "НЕДАВНИЕ"), (4, "СЕТЬ")],
                            selected: source, height: 36) { source = $0 }
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .bold))
@@ -189,6 +191,98 @@ struct LibraryView: View {
         }
     }
 
+    /// Музыка с компьютера: адрес раздачи, листание папок, скачивание.
+    private var network: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi").font(.system(size: 13, weight: .bold)).foregroundColor(t.dim)
+                TextField("192.168.1.5:8080", text: $net.address)
+                    .font(.mono(14))
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .onSubmit { net.connect() }
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .card(radius: 10, fill: t.inset)
+                PadButton(title: net.busy ? "…" : "ПОДКЛЮЧИТЬСЯ", height: 36) { net.connect() }
+                    .frame(width: 160)
+            }
+            HStack(spacing: 8) {
+                if !net.path.isEmpty {
+                    Button { net.up() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .bold))
+                            .frame(width: 34, height: 28)
+                            .foregroundColor(t.text)
+                            .card(radius: 8, fill: t.inset)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(net.here).font(.mono(12)).lineLimit(1).truncationMode(.head)
+                Spacer(minLength: 0)
+                Text(net.status).font(.ui(11, .medium)).foregroundColor(t.dim)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(net.entries) { entry in
+                        networkRow(entry)
+                    }
+                    if net.entries.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Как раздать музыку с Mac").font(.ui(14))
+                            Text("В терминале на Mac: ./scripts/serve-music.sh ~/Music/dj\nОн напишет адрес — впишите его сюда. Трек скачивается на iPad и дальше играет уже без сети.\nВторой путь без скриптов: в «Файлах» подключите папку Mac по SMB и добавьте её во вкладке «ПАПКИ».")
+                                .font(.ui(12, .medium)).foregroundColor(t.dim)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(radius: 14, fill: t.inset)
+                        .padding(.top, 6)
+                    }
+                }
+            }
+        }
+    }
+
+    private func networkRow(_ entry: NetworkLibrary.Entry) -> some View {
+        Button {
+            if entry.isFolder {
+                net.open(entry)
+            } else {
+                net.download(entry) { url, error in
+                    if let url {
+                        library.remember(url: url)
+                        model.load(url: url,
+                                   title: url.deletingPathExtension().lastPathComponent,
+                                   scoped: false)
+                    } else {
+                        model.error = error ?? "Не удалось скачать"
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: entry.isFolder ? "folder" : "arrow.down.circle")
+                    .font(.system(size: 14))
+                    .foregroundColor(entry.isFolder ? t.dim : Theme.cyan)
+                Text(entry.name).font(.ui(14)).lineLimit(1)
+                Spacer(minLength: 0)
+                if net.downloading == entry.name {
+                    Text("качаю…").font(.mono(11)).foregroundColor(Theme.cyan)
+                } else if !entry.isFolder && net.isCached(entry) {
+                    Text("на iPad").font(.mono(11)).foregroundColor(t.dim)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .card(radius: 11, fill: t.inset)
+        }
+        .buttonStyle(.plain)
+    }
+
     private var accessCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Нужен доступ к медиатеке").font(.ui(15))
@@ -241,10 +335,8 @@ struct TrackRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: track.playable ? "music.note" : "lock.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(track.playable ? (selected ? Theme.ink : t.dim) : Theme.red)
-                    .frame(width: 18)
+                Cover(track: track.playable ? track : nil, side: 34, radius: 7,
+                      placeholder: track.playable ? "music.note" : "lock.fill")
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track.title).font(.ui(14)).lineLimit(1)
                     if !track.artist.isEmpty || !track.album.isEmpty {
@@ -264,8 +356,8 @@ struct TrackRow: View {
                         .foregroundColor(selected ? Theme.ink.opacity(0.8) : t.dim)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
+            .padding(.horizontal, 8)
+            .frame(height: 48)
             .foregroundColor(selected ? Theme.ink : t.text)
             .card(radius: 11, fill: selected ? Theme.cyan : t.inset)
             .opacity(track.playable ? 1 : 0.55)

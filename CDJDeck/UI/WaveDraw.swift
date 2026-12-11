@@ -141,20 +141,30 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
     }
 
     // Профиль волны: одна фигура на полосу.
+    //
+    // Колонки считаются по сетке, привязанной к данным, а не к экрану. Если
+    // брать их от пикселей, при движении каждая колонка захватывает то
+    // больше, то меньше пиков, и профиль идёт волнами — трек как будто
+    // дёргается. С привязкой к бинам колонка всегда держит один и тот же
+    // набор пиков, и волна просто едет.
     let limit = middle - 5
     let step = max(1.5, w.columnWidth)
-    let columns = Int(size.width / step) + 3
+    let binsPerColumn = max(1, Int((Double(step) * perPoint / Double(bin)).rounded()))
+    let framesPerColumn = Double(binsPerColumn * bin)
+    let colW = CGFloat(framesPerColumn / perPoint)
+    let startFrame = (fromFrame / framesPerColumn).rounded(.down) * framesPerColumn
+    let columns = Int(size.width / max(0.5, colW)) + 4
     var xs = [CGFloat](), hiH = [CGFloat](), midH = [CGFloat](), lowH = [CGFloat]()
     xs.reserveCapacity(columns); hiH.reserveCapacity(columns)
     midH.reserveCapacity(columns); lowH.reserveCapacity(columns)
-    var px: CGFloat = 0
-    while px <= size.width + step {
-        let f0 = pos + Double(px - head - step / 2) * perPoint
-        let f1 = f0 + Double(step) * perPoint
+    var frame = startFrame
+    while true {
+        let px = xOf(frame)
+        if px > size.width + colW { break }
         var total: Float = 0, l: Float = 0, m: Float = 0, h: Float = 0
-        if f1 > 0 {
-            let b0 = max(0, Int(max(0, f0)) / bin)
-            let b1 = min(w.peaks.count, Int(max(0, f1)) / bin + 1)
+        if frame + framesPerColumn > 0 {
+            let b0 = max(0, Int(max(0, frame)) / bin)
+            let b1 = min(w.peaks.count, b0 + binsPerColumn)
             if b1 > b0 {
                 for b in b0..<b1 {
                     total = max(total, w.peaks[b])
@@ -166,11 +176,11 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
         }
         let full = CGFloat(total) * limit
         let sum = max(0.0001, l + m + h)
-        xs.append(px)
+        xs.append(px + colW / 2)
         hiH.append(max(0.7, full))
         midH.append(max(0.7, full * CGFloat((l + m) / sum)))
         lowH.append(max(0.7, full * CGFloat(l / sum)))
-        px += step
+        frame += framesPerColumn
     }
     func envelope(_ heights: [CGFloat]) -> Path {
         var p = Path()

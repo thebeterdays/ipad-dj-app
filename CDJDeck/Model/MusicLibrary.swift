@@ -14,6 +14,8 @@ struct LibraryTrack: Identifiable, Hashable {
     let url: URL?
     /// Files from the picker need their security scope opened first.
     var scoped = false
+    /// Медиатека отдаёт обложку объектом, файлы — тегами внутри себя.
+    var artwork: MPMediaItemArtwork?
 
     var playable: Bool { url != nil }
 }
@@ -104,7 +106,8 @@ final class MusicLibrary: ObservableObject {
                      artist: item.artist ?? "",
                      album: item.albumTitle ?? "",
                      duration: item.playbackDuration,
-                     url: item.assetURL)
+                     url: item.assetURL,
+                     artwork: item.artwork)
     }
 
     // MARK: Folders and files

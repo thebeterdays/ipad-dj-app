@@ -17,6 +17,7 @@ struct CDJDeckApp: App {
                 .environmentObject(model)
                 .environmentObject(settings)
                 .environmentObject(model.library)
+                .environmentObject(model.network)
         }
     }
 }

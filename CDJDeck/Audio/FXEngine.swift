@@ -57,6 +57,36 @@ enum FXKind: Int, CaseIterable, Identifiable {
 /// colour filter and one beat effect. Parameters are plain variables written
 /// from the screen or the MIDI thread and read on the audio thread; a value
 /// that arrives a buffer late is inaudible, and nothing here ever blocks.
+/// «Цветные» эффекты, как ручка SOUND COLOR на DJM: одна ручка от центра
+/// в обе стороны, работает всегда, независимо от бит-эффекта.
+enum ColorFX: Int, CaseIterable, Identifiable {
+    case filter = 0, sweep, crush, dubEcho, noise, space
+    var id: Int { rawValue }
+
+    var name: String {
+        switch self {
+        case .filter: return "ФИЛЬТР"
+        case .sweep: return "SWEEP"
+        case .crush: return "CRUSH"
+        case .dubEcho: return "DUB ECHO"
+        case .noise: return "NOISE"
+        case .space: return "SPACE"
+        }
+    }
+
+    /// Что делают левая и правая половины хода.
+    var hint: String {
+        switch self {
+        case .filter: return "влево — срез верха, вправо — срез низа"
+        case .sweep: return "узкая полоса едет за пальцем"
+        case .crush: return "влево — грубее частота, вправо — грубее биты"
+        case .dubEcho: return "короткое эхо с тёмным хвостом"
+        case .noise: return "подмешивает шум, влево низкий, вправо высокий"
+        case .space: return "отправляет звук в зал"
+        }
+    }
+}
+
 /// Полоса, по которой работает эффект. Остальной спектр идёт мимо сухим,
 /// как band-isolate у Beat FX на DJM.
 enum FXBand: Int, CaseIterable, Identifiable {
@@ -78,7 +108,8 @@ final class FXEngine {
     var low = 1.0               // 0...2, isolator bands
     var mid = 1.0
     var high = 1.0
-    var colorFilter = 0.0       // -1 = low pass, 0 = off, +1 = high pass
+    var colorFilter = 0.0       // -1 ... +1, центр = выключено
+    var colorKind: ColorFX = .filter
 
     // Beat effect.
     var kind: FXKind = .echo
@@ -97,6 +128,13 @@ final class FXEngine {
 
     private var isoL = Isolator(), isoR = Isolator()
     private var splitL = Isolator(), splitR = Isolator()
+    private var dubL: DelayLine?, dubR: DelayLine?
+    private var colorVerb: Reverb?
+    private var dubFbL = 0.0, dubFbR = 0.0
+    private var crushPhase = 0.0
+    private var heldL = 0.0, heldR = 0.0
+    private var noiseState: UInt32 = 0x1234_5678
+    private var colorAmount = Smoothed(0)
     private var filterL = SVF(), filterR = SVF()
     private var delayL: DelayLine?, delayR: DelayLine?
     private var spiralL: DelayLine?, spiralR: DelayLine?
@@ -129,6 +167,10 @@ final class FXEngine {
         captureL = DelayLine(maxFrames: Int(rate * 9))
         captureR = DelayLine(maxFrames: Int(rate * 9))
         reverb = Reverb(rate: rate)
+        dubL = DelayLine(maxFrames: Int(rate) + 64)
+        dubR = DelayLine(maxFrames: Int(rate) + 64)
+        colorVerb = Reverb(rate: rate)
+        colorAmount = Smoothed(0, ms: 20, rate: rate)
         isoL.prepare(rate: rate)
         isoR.prepare(rate: rate)
         splitL.prepare(rate: rate)
@@ -162,7 +204,8 @@ final class FXEngine {
     func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int) {
         guard ready,
               let delayL, let delayR, let spiralL, let spiralR,
-              let flangeL, let flangeR, let captureL, let captureR, let reverb
+              let flangeL, let flangeR, let captureL, let captureR, let reverb,
+              let dubL, let dubR, let colorVerb
         else { return }
 
         let active = on && !kind.isTransport
@@ -178,12 +221,21 @@ final class FXEngine {
         let lowG = min(max(low, 0), 2), midG = min(max(mid, 0), 2), highG = min(max(high, 0), 2)
         let trimG = min(max(trim, 0), 2)
         let color = min(max(colorFilter, -1), 1)
-        let filtering = abs(color) > 0.02
-        // The colour knob sweeps 40 Hz...18 kHz on a log scale, like a DJM.
+        let strength = abs(color)
+        let colouring = strength > 0.02
+        let colorKind = self.colorKind
+        // Ручка идёт по логарифму 40 Гц…18 кГц, как на DJM.
         let colorTarget: Double = color >= 0
-            ? 40 * pow(450, color)              // high pass rises with the knob
-            : 18_000 * pow(1 / 450.0, -color)   // low pass falls with the knob
-        let q = 0.7 + abs(color) * 1.6
+            ? 40 * pow(450, color)              // вправо поднимается срез низа
+            : 18_000 * pow(1 / 450.0, -color)   // влево опускается срез верха
+        let sweepTarget = 120 * pow(60.0, (color + 1) / 2)   // 120 Гц … 7 кГц
+        let q = 0.7 + strength * 1.6
+        // Частота выборки для CRUSH: от честной до полутора килогерц.
+        let crushStep = pow(0.03, strength)
+        let crushLevels = pow(2.0, 12 - 10 * strength)
+        let dubTime = min(max(beat * (color >= 0 ? 0.75 : 0.5), 0.05), 0.95) * rate
+        colorVerb.size = color >= 0 ? 0.55 + 0.4 * strength : 0.3 + 0.3 * strength
+        colorVerb.damping = 0.5 - 0.25 * strength
         var work = 0.0
 
         // LFO and gate speeds, per sample.
@@ -204,15 +256,75 @@ final class FXEngine {
                 _ = isoR.process(dr, low: 1, mid: 1, high: 1)
             }
 
-            // Colour filter.
-            let fc = cutoff.next(colorTarget)
-            if filtering {
-                filterL.set(cutoff: fc, q: q, rate: rate)
-                filterR.set(cutoff: fc, q: q, rate: rate)
-                let (loL, _, hiL) = filterL.process(dl)
-                let (loR, _, hiR) = filterR.process(dr)
-                dl = color >= 0 ? hiL : loL
-                dr = color >= 0 ? hiR : loR
+            // Цветной эффект: всегда до бит-эффекта, как канальная ручка на пульте.
+            let amount = colorAmount.next(colouring ? strength : 0)
+            if amount > 0.001 {
+                switch colorKind {
+                case .filter:
+                    let fc = cutoff.next(colorTarget)
+                    filterL.set(cutoff: fc, q: q, rate: rate)
+                    filterR.set(cutoff: fc, q: q, rate: rate)
+                    let (loL, _, hiL) = filterL.process(dl)
+                    let (loR, _, hiR) = filterR.process(dr)
+                    dl = color >= 0 ? hiL : loL
+                    dr = color >= 0 ? hiR : loR
+
+                case .sweep:
+                    let fc = cutoff.next(sweepTarget)
+                    let sq = 1.8 + amount * 3.5
+                    filterL.set(cutoff: fc, q: sq, rate: rate)
+                    filterR.set(cutoff: fc, q: sq, rate: rate)
+                    let (_, bl, _) = filterL.process(dl)
+                    let (_, br, _) = filterR.process(dr)
+                    dl = dl * (1 - amount) + bl * amount * 1.5
+                    dr = dr * (1 - amount) + br * amount * 1.5
+
+                case .crush:
+                    // Влево грубеет частота выборки, вправо — разрядность.
+                    if color < 0 {
+                        crushPhase += crushStep
+                        if crushPhase >= 1 { crushPhase -= 1; heldL = dl; heldR = dr }
+                    } else {
+                        heldL = (dl * crushLevels).rounded() / crushLevels
+                        heldR = (dr * crushLevels).rounded() / crushLevels
+                    }
+                    dl = dl * (1 - amount) + heldL * amount
+                    dr = dr * (1 - amount) + heldR * amount
+
+                case .dubEcho:
+                    let tapL = Double(dubL.read(dubTime))
+                    let tapR = Double(dubR.read(dubTime))
+                    // Хвост темнеет с каждым повтором: однополюсный фильтр в петле.
+                    // Вправо хвост ярче и длиннее, влево — глуше и короче.
+                    let tone = color >= 0 ? 0.6 : 0.22
+                    dubFbL += (tapL - dubFbL) * tone
+                    dubFbR += (tapR - dubFbR) * tone
+                    let fb = 0.3 + 0.55 * amount
+                    dubL.write(Float(dl + dubFbL * fb))
+                    dubR.write(Float(dr + dubFbR * fb))
+                    dl += tapL * amount
+                    dr += tapR * amount
+
+                case .noise:
+                    noiseState ^= noiseState << 13
+                    noiseState ^= noiseState >> 17
+                    noiseState ^= noiseState << 5
+                    let white = Double(Int32(bitPattern: noiseState)) / 2_147_483_648.0
+                    let fc = cutoff.next(color >= 0 ? 4_000 + 8_000 * strength : 180 + 600 * strength)
+                    filterL.set(cutoff: fc, q: 1.2, rate: rate)
+                    let (lo, _, hi) = filterL.process(white)
+                    let n = (color >= 0 ? hi : lo) * amount * 0.3
+                    dl += n
+                    dr += n
+
+                case .space:
+                    let (wl, wr) = colorVerb.process(dl, dr)
+                    dl = dl * (1 - amount * 0.3) + wl * amount * 2.0
+                    dr = dr * (1 - amount * 0.3) + wr * amount * 2.0
+                }
+            } else {
+                _ = cutoff.next(colorTarget)
+                dubFbL = 0; dubFbR = 0
             }
 
             // Эффект только по одной полосе: остальное пойдёт мимо и
@@ -284,13 +396,13 @@ final class FXEngine {
                     let lfo = 0.5 - 0.5 * cos(2 * Double.pi * lfoPhase)
                     if kind == .flanger {
                         let time = (0.0004 + 0.0065 * lfo) * rate
-                        let feedback = 0.35 + 0.45 * depth
+                        let feedback = 0.3 + 0.35 * depth
                         let tapL = Double(flangeL.read(time))
                         let tapR = Double(flangeR.read(time))
                         flangeL.write(Float(dl + tapL * feedback))
                         flangeR.write(Float(dr + tapR * feedback))
-                        outL = dl * (1 - wet * 0.5) + tapL * wet
-                        outR = dr * (1 - wet * 0.5) + tapR * wet
+                        outL = dl * (1 - wet * 0.5) + tapL * wet * 0.85
+                        outR = dr * (1 - wet * 0.5) + tapR * wet * 0.85
                         work = max(work, abs(tapL) * wet)
                     } else {
                         let f = 180 * pow(14.0, lfo)
@@ -364,6 +476,9 @@ final class FXEngine {
         splitL.reset(); splitR.reset()
         filterL.reset(); filterR.reset()
         delayL?.clear(); delayR?.clear()
+        dubL?.clear(); dubR?.clear()
+        colorVerb?.clear()
+        dubFbL = 0; dubFbR = 0; heldL = 0; heldR = 0
         spiralL?.clear(); spiralR?.clear()
         flangeL?.clear(); flangeR?.clear()
         captureL?.clear(); captureR?.clear()

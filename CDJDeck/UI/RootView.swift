@@ -28,6 +28,9 @@ struct RootView: View {
         .preferredColorScheme(settings.colorScheme)
         .statusBar(hidden: true)
         .overlay(alignment: .bottom) { ErrorBar() }
+        .overlay {
+            if model.fxPadOpen { FXPadOverlay() }
+        }
         .fileImporter(isPresented: $model.pickingFile,
                       allowedContentTypes: [.audio],
                       allowsMultipleSelection: false) { result in

@@ -321,3 +321,93 @@ struct SettingSlider: View {
         .padding(.vertical, 2)
     }
 }
+
+/// Полоса под палец: нажал — включилось, ведёшь — крутится, отпустил —
+/// отпустило. Главное отличие от ручки: не нужен второй палец на кнопке.
+struct TouchStrip: View {
+    @Environment(\.theme) var t
+    let title: String
+    let value: Double
+    var range: ClosedRange<Double> = 0...1
+    var bipolar = false
+    var active = false
+    var color = Theme.orange
+    var height: CGFloat = 48
+    var caption: String?
+    let changed: (Double) -> Void
+    let released: () -> Void
+
+    @State private var pressed = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let span = max(0.0001, range.upperBound - range.lowerBound)
+            let f = CGFloat(min(max((value - range.lowerBound) / span, 0), 1))
+            let w = geo.size.width
+            let x = f * w
+            let fillFrom = bipolar ? min(x, w / 2) : 0
+            let fillTo = bipolar ? max(x, w / 2) : x
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 12).fill(t.inset)
+                Rectangle()
+                    .fill(color.opacity(active ? 0.32 : 0.16))
+                    .frame(width: max(0, fillTo - fillFrom))
+                    .offset(x: fillFrom)
+                if bipolar {
+                    Rectangle().fill(t.dim.opacity(0.45))
+                        .frame(width: 1.5)
+                        .offset(x: w / 2 - 0.75)
+                }
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(active ? color : t.dim)
+                    .frame(width: pressed ? 14 : 10)
+                    .offset(x: min(max(x - (pressed ? 7 : 5), 0), w - (pressed ? 14 : 10)))
+                HStack(spacing: 6) {
+                    Text(title).font(.ui(12)).tracking(0.6)
+                        .foregroundColor(active ? t.text : t.dim)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    if let caption {
+                        Text(caption).font(.mono(12)).foregroundColor(t.text)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: geo.size.height)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .stroke(active ? color : t.line, lineWidth: pressed ? 2.5 : 1.5))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { move in
+                    if !pressed { pressed = true }
+                    let p = min(max(Double(move.location.x / max(1, w)), 0), 1)
+                    changed(range.lowerBound + p * span)
+                }
+                .onEnded { _ in
+                    pressed = false
+                    released()
+                })
+        }
+        .frame(height: height)
+    }
+}
+
+/// Маленькая кнопка-замок рядом с полосой.
+struct LockButton: View {
+    @Environment(\.theme) var t
+    let on: Bool
+    var color = Theme.red
+    var height: CGFloat = 34
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: on ? "lock.fill" : "lock.open")
+                .font(.system(size: 13, weight: .bold))
+                .frame(width: 40, height: height)
+                .foregroundColor(on ? Theme.ink : t.dim)
+                .card(radius: 10, fill: on ? color : t.inset)
+        }
+        .buttonStyle(.plain)
+    }
+}

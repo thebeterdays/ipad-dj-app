@@ -4,6 +4,17 @@
 <dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Чтобы показать музыку, которая уже лежит на iPad, и играть её с деки.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Чтобы брать музыку с компьютера в той же сети Wi-Fi.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

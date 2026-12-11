@@ -43,6 +43,29 @@ struct EffectsView: View {
                     EffectTile(kind: kind, on: model.fxKind == kind) { model.setFXKind(kind) }
                 }
             }
+            SectionTitle(text: "ЦВЕТ ЗВУКА", trailing: model.colorKind.hint)
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: 3), spacing: 6) {
+                ForEach(ColorFX.allCases) { kind in
+                    PadButton(title: kind.name, on: model.colorKind == kind,
+                              onColor: Theme.lime, height: 40) {
+                        model.setColorKind(kind)
+                    }
+                }
+            }
+            HStack(spacing: 5) {
+                TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
+                           bipolar: true, active: abs(model.filter) > 0.03,
+                           color: Theme.pink, height: 44,
+                           caption: abs(model.filter) < 0.03 ? "центр"
+                            : String(format: "%+.0f", model.filter * 100)) {
+                    model.setFilter($0)
+                } released: {
+                    model.releaseFilter()
+                }
+                LockButton(on: model.filterLatched, color: Theme.pink, height: 44) {
+                    model.toggleFilterLatch()
+                }
+            }
             SectionTitle(text: "ИЗОЛЯТОР", trailing: "двойной тап — сброс")
             HStack(spacing: 8) {
                 FaderV(title: "НИЗ", value: model.lowGain, color: Theme.bandLow,
@@ -84,10 +107,14 @@ struct EffectsView: View {
             .frame(height: 40)
 
             FXPad(beats: model.fxBeats, depth: model.fxDepth, on: model.fxOn,
-                  steps: Self.beatSteps, labels: Self.beatSteps.map(Self.beatLabel)) { beats, depth in
-                if beats != model.fxBeats { model.setFXBeats(beats) }
-                model.setFXDepth(depth)
-            }
+                  steps: Self.beatSteps, labels: Self.beatSteps.map(Self.beatLabel),
+                  changed: { beats, depth in
+                      if beats != model.fxBeats { model.setFXBeats(beats) }
+                      model.setFXDepth(depth)
+                  },
+                  pressed: { down in
+                      if down { model.setFXOn(true) } else { model.releaseFX() }
+                  })
             .frame(maxHeight: .infinity)
 
             HStack(spacing: 4) {
@@ -127,9 +154,9 @@ struct EffectsView: View {
                 }
                 HoldPad(title: "ДЕРЖАТЬ", color: Theme.orange, height: 52) { model.setFXOn($0) }
                     .frame(width: 110)
-                PadButton(title: model.fxOn ? "ВЫКЛЮЧИТЬ" : "ВКЛЮЧИТЬ",
-                          on: model.fxOn, onColor: Theme.red, height: 52) {
-                    model.setFXOn(!model.fxOn)
+                PadButton(title: model.fxLatched ? "СНЯТЬ ЗАМОК" : "ЗАМОК",
+                          on: model.fxLatched, onColor: Theme.red, height: 52) {
+                    model.toggleFXLatch()
                 }
                 .frame(width: 140)
             }
@@ -167,6 +194,10 @@ struct FXPad: View {
     let steps: [Double]
     let labels: [String]
     let changed: (Double, Double) -> Void
+    /// Палец лёг на пад и снялся: эффект идёт, пока держишь.
+    var pressed: (Bool) -> Void = { _ in }
+
+    @State private var holding = false
 
     private var index: Int {
         steps.firstIndex(where: { abs($0 - beats) < 0.001 }) ?? steps.count / 2
@@ -245,6 +276,10 @@ struct FXPad: View {
                 let c = min(max(Int(move.location.x / max(1, colW)), 0), count - 1)
                 let d = 1 - min(max(Double(move.location.y / fieldH), 0), 1)
                 changed(steps[c], d)
+                if !holding { holding = true; pressed(true) }
+            }.onEnded { _ in
+                holding = false
+                pressed(false)
             })
         }
     }

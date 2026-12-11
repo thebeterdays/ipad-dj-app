@@ -29,11 +29,8 @@ struct TopRow: View {
         HStack(spacing: 12) {
             // Track.
             HStack(spacing: 12) {
-                Image(systemName: model.loading ? "hourglass" : "waveform")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(Theme.ink)
-                    .frame(width: 56, height: 56)
-                    .card(radius: 14, fill: Theme.cyan)
+                Cover(track: nil, image: model.cover, side: 62, radius: 14,
+                      placeholder: model.loading ? "hourglass" : "waveform")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.trackTitle).font(.ui(20)).lineLimit(1)
                     Text(model.trackArtist.isEmpty ? model.trackFormat
@@ -355,26 +352,46 @@ struct FXQuickPanel: View {
                     .frame(maxWidth: .infinity)
                 stepButton("chevron.right") { model.setFXKind(EffectsView.step(model.fxKind, 1)) }
             }
-            HStack(spacing: 4) {
-                Knob(title: "ФИЛЬТР", value: model.filter, range: -1...1, neutral: 0,
-                     color: Theme.pink, size: 64,
-                     caption: abs(model.filter) < 0.03 ? "—"
-                        : (model.filter > 0 ? "HP" : "LP")) { model.setFilter($0) }
-                Knob(title: "ГЛУБИНА", value: model.fxDepth, range: 0...1, neutral: 0.5,
-                     color: Theme.orange, size: 64,
-                     caption: String(format: "%.0f%%", model.fxDepth * 100)) { model.setFXDepth($0) }
+            HStack(spacing: 5) {
+                stepButton("chevron.left") { model.cycleColorKind(-1) }
+                Text(model.colorKind.name)
+                    .font(.ui(12)).foregroundColor(t.dim)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity)
+                stepButton("chevron.right") { model.cycleColorKind(1) }
             }
-            .frame(maxWidth: .infinity)
+            HStack(spacing: 5) {
+                TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
+                           bipolar: true, active: abs(model.filter) > 0.03,
+                           color: Theme.pink, height: 44, caption: filterText) {
+                    model.setFilter($0)
+                } released: {
+                    model.releaseFilter()
+                }
+                LockButton(on: model.filterLatched, color: Theme.pink, height: 44) {
+                    model.toggleFilterLatch()
+                }
+            }
+            HStack(spacing: 5) {
+                TouchStrip(title: "ДЕРЖАТЬ ЭФФЕКТ", value: model.fxDepth, active: model.fxOn,
+                           color: Theme.orange, height: 44,
+                           caption: String(format: "%.0f%%", model.fxDepth * 100)) { value in
+                    model.setFXDepth(value)
+                    if !model.fxOn { model.setFXOn(true) }
+                } released: {
+                    model.releaseFX()
+                }
+                LockButton(on: model.fxLatched, height: 44) { model.toggleFXLatch() }
+            }
             LevelMeter(level: model.fxMeter).frame(height: 6)
-            HoldPad(title: "ДЕРЖАТЬ", subtitle: model.fxKind.name, color: Theme.orange, height: 44) {
-                model.setFXOn($0)
-            }
-            PadButton(title: model.fxOn ? "ВЫКЛ" : "ВКЛ ПОСТОЯННО",
-                      on: model.fxOn, onColor: Theme.red, height: 30) {
-                model.setFXOn(!model.fxOn)
-            }
+            PadButton(title: "БОЛЬШОЙ ПАД", height: 32) { model.fxPadOpen = true }
         }
         .panel()
+    }
+
+    private var filterText: String {
+        if abs(model.filter) < 0.03 { return "—" }
+        return model.filter > 0 ? "+\(Int(model.filter * 100))" : "\(Int(model.filter * 100))"
     }
 
     private func stepButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
