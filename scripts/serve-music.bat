@@ -14,10 +14,9 @@ set "HERE=%~dp0"
 set "MUSIC=%~1"
 set "PORT=%~2"
 
-rem A number as the first argument means the port, not a folder.
+rem First argument: a folder if it exists, otherwise it is the port.
 if "%MUSIC%"=="" goto :ready
-echo %MUSIC%| findstr /r "^[0-9][0-9]*$" >nul
-if errorlevel 1 goto :ready
+if exist "%MUSIC%\" goto :ready
 set "PORT=%MUSIC%"
 set "MUSIC="
 

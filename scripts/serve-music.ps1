@@ -56,9 +56,13 @@ function Get-LanAddresses {
 
 function Show-Address {
     param([int]$Port, [switch]$Copy)
-    $addresses = Get-LanAddresses
+    # @(...) обязательно: из функции массив с одним элементом возвращается
+    # просто строкой, и тогда [0] дал бы первый символ адреса, а не адрес.
+    $addresses = @(Get-LanAddresses)
+    $addresses = @($addresses | Where-Object { "$_" -match '^\d{1,3}(\.\d{1,3}){3}$' })
     if ($addresses.Count -eq 0) {
         Write-Host "Не вижу адрес в сети: проверьте, что ПК подключён к тому же Wi-Fi, что iPad." -ForegroundColor Yellow
+        Write-Host "Посмотреть вручную:  ipconfig    (строка ""IPv4-адрес"")"
         return $null
     }
     $main = "$($addresses[0]):$Port"
