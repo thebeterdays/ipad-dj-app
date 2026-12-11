@@ -9,6 +9,7 @@
 #   serve-music.bat "D:\Music\dj" 8090   — своя папка и свой порт
 #   stop-music.bat                       — остановить сервер, освободить порт
 #   ip-music.bat                         — только показать свой адрес
+#   allow-firewall.bat                   — разрешить порт в брандмауэре
 #
 # Питон не нужен: сервер здесь свой, на обычных средствах Windows.
 # Права администратора не нужны. Ctrl-C — остановить.
@@ -20,7 +21,9 @@ param(
     # Только показать адрес этого ПК и выйти.
     [switch]$ShowIp,
     # Не спрашивать, если порт держит чужая программа.
-    [switch]$Force
+    [switch]$Force,
+    # Разрешить входящие на этот порт в брандмауэре (спросит права администратора).
+    [switch]$OpenFirewall
 )
 
 $ErrorActionPreference = "Stop"
@@ -149,7 +152,51 @@ function Clear-Port {
     }
 }
 
+# --- брандмауэр -----------------------------------------------------------
+
+function Test-Admin {
+    try {
+        $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+        return $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch { return $false }
+}
+
+$ruleName = "CDJDeck $Port"
+$manualRule = "netsh advfirewall firewall add rule name=""$ruleName"" dir=in action=allow protocol=TCP localport=$Port profile=private"
+
 # --- режимы без запуска сервера ------------------------------------------
+
+if ($OpenFirewall) {
+    Write-Host ""
+    Write-Host "Разрешаю входящие подключения: TCP $Port, только частная сеть."
+    if (-not (Test-Admin)) {
+        Write-Host "Для этого нужны права администратора — сейчас Windows спросит разрешение."
+        $params = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -OpenFirewall -Port $Port"
+        try {
+            Start-Process -FilePath "powershell" -ArgumentList $params -Verb RunAs -Wait
+        } catch {
+            Write-Host "Отменено. Можно вручную, в консоли от администратора:" -ForegroundColor Yellow
+            Write-Host "    $manualRule"
+        }
+        Read-Host "Enter — закрыть"
+        exit 0
+    }
+    try {
+        if (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue) {
+            Write-Host "Правило уже было: $ruleName" -ForegroundColor Green
+        } else {
+            New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Protocol TCP `
+                                -LocalPort $Port -Action Allow -Profile Private | Out-Null
+            Write-Host "Добавлено правило: $ruleName" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "Не вышло: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "Вручную:  $manualRule"
+    }
+    Write-Host ""
+    Read-Host "Enter — закрыть"
+    exit 0
+}
 
 if ($ShowIp) {
     [void](Show-Address -Port $Port -Copy)
@@ -254,7 +301,12 @@ $found = @(Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction Silently
            Where-Object { $types.ContainsKey($_.Extension.ToLower()) })
 Write-Host "Внутри, считая все вложенные папки: $($found.Count) треков"
 Write-Host ""
-Write-Host "Windows может спросить про доступ в сеть — разрешите для частной сети."
+Write-Host "Проверка здесь же, в браузере на этом ПК:  http://localhost:$Port"
+if ($address) { Write-Host "Проверка с iPad, в Safari:                 http://$address" }
+Write-Host ""
+Write-Host "Если на ПК страница открывается, а iPad пишет «таймаут» — это брандмауэр."
+Write-Host "Разрешить один раз:  allow-firewall.bat"
+Write-Host ""
 Write-Host "Ctrl-C или stop-music.bat — остановить. Окно держите открытым, пока играете."
 Write-Host ""
 

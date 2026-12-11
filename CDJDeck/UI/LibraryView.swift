@@ -227,6 +227,22 @@ struct LibraryView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 4) {
+                    if let problem = net.problem {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(Theme.red)
+                            Text(problem)
+                                .font(.ui(12, .medium))
+                                .foregroundColor(t.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(radius: 12, fill: Theme.red.opacity(0.12))
+                        .padding(.bottom, 4)
+                    }
                     ForEach(net.entries) { entry in
                         networkRow(entry)
                     }

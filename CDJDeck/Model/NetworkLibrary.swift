@@ -19,6 +19,9 @@ final class NetworkLibrary: ObservableObject {
     @Published var path: [String] = []
     @Published var entries: [Entry] = []
     @Published var status = ""
+    /// Что именно не вышло — отдельно от короткой строки состояния,
+    /// потому что в строку такой текст не влезает.
+    @Published var problem: String?
     @Published var busy = false
     @Published var downloading: String?
 
@@ -88,7 +91,8 @@ final class NetworkLibrary: ObservableObject {
 
     func reload() {
         guard let url = current else {
-            status = "Впишите адрес, например 192.168.1.5:8080"
+            status = "Нет адреса"
+            problem = "Впишите адрес, который написал скрипт на компьютере, например 192.168.1.5:8080"
             entries = []
             return
         }
@@ -103,15 +107,20 @@ final class NetworkLibrary: ObservableObject {
                 self.busy = false
                 if let error {
                     self.entries = []
-                    self.status = "Не вышло: \(error.localizedDescription)"
+                    self.status = "Нет связи"
+                    self.problem = Self.explain(error)
                     return
                 }
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard code == 200, let data, let text = String(data: data, encoding: .utf8) else {
                     self.entries = []
-                    self.status = "Сервер ответил \(code)"
+                    self.status = "Ответ \(code)"
+                    self.problem = code == 404
+                        ? "На ПК нет такой папки: сервер раздаёт другую."
+                        : "Сервер ответил \(code) вместо списка файлов."
                     return
                 }
+                self.problem = nil
                 let all = Self.links(in: text)
                 self.entries = all.filter { $0.isFolder || MusicLibrary.isAudio(URL(fileURLWithPath: $0.name)) }
                 let songs = self.entries.filter { !$0.isFolder }.count
@@ -121,6 +130,27 @@ final class NetworkLibrary: ObservableObject {
                     : "Папок: \(folders) · треков: \(songs)"
             }
         }.resume()
+    }
+
+    /// Человеческое объяснение вместо «The request timed out».
+    static func explain(_ error: Error) -> String {
+        switch (error as? URLError)?.code {
+        case .some(.timedOut):
+            return "Компьютер не ответил. Чаще всего это брандмауэр Windows: "
+                 + "запустите на ПК allow-firewall.bat и попробуйте снова. "
+                 + "Ещё проверьте, что адрес тот самый, что написал скрипт."
+        case .some(.cannotConnectToHost):
+            return "Адрес есть, но порт закрыт: сервер на компьютере не запущен "
+                 + "или слушает другой порт."
+        case .some(.cannotFindHost), .some(.dnsLookupFailed):
+            return "Такого адреса в сети нет — проверьте цифры."
+        case .some(.notConnectedToInternet), .some(.networkConnectionLost):
+            return "iPad не в сети. Нужен тот же Wi-Fi, что у компьютера."
+        case .some(.appTransportSecurityRequiresSecureConnection):
+            return "iOS не пустила обычный http. Так бывает, если адрес не из локальной сети."
+        default:
+            return error.localizedDescription
+        }
     }
 
     /// Ссылки из обычного листинга каталога; хватает и python, и nginx.
@@ -162,6 +192,7 @@ final class NetworkLibrary: ObservableObject {
             return
         }
         downloading = entry.name
+        problem = nil
         URLSession.shared.downloadTask(with: url) { [weak self] temp, response, error in
             DispatchQueue.main.async {
                 guard let self else { return }
