@@ -24,14 +24,14 @@ enum Artwork {
         cache.object(forKey: key as NSString)
     }
 
-    static func load(url: URL, scoped: Bool, key: String? = nil) async -> UIImage? {
+    /// Только для файлов без охраняемого доступа. Открывать и закрывать доступ
+    /// здесь нельзя: закрытие отбирает его у загрузчика трека на полпути, и
+    /// трек падает с ошибкой чтения. Обложку играющего трека читает сам
+    /// загрузчик, внутри своего доступа.
+    static func load(url: URL, key: String? = nil) async -> UIImage? {
         let id = key ?? url.absoluteString
         if let hit = cache.object(forKey: id as NSString) { return hit }
         if blank.object(forKey: id as NSString) != nil { return nil }
-
-        var opened = false
-        if scoped { opened = url.startAccessingSecurityScopedResource() }
-        defer { if opened { url.stopAccessingSecurityScopedResource() } }
 
         let asset = AVURLAsset(url: url)
         guard let items = try? await asset.load(.commonMetadata) else { return nil }
@@ -46,11 +46,14 @@ enum Artwork {
         return nil
     }
 
-    /// Медиатека отдаёт обложку сразу, без чтения файла.
-    static func fromLibrary(_ artwork: MPMediaItemArtwork?, key: String, side: CGFloat) -> UIImage? {
+    /// Медиатека отдаёт обложку, не читая файл. Распаковка не на главном
+    /// потоке: `image(at:)` разжимает картинку и на главном тормозит список.
+    static func fromLibrary(_ artwork: MPMediaItemArtwork?, key: String, side: CGFloat) async -> UIImage? {
         if let hit = cache.object(forKey: key as NSString) { return hit }
-        guard let image = artwork?.image(at: CGSize(width: side, height: side)) else { return nil }
-        cache.setObject(image, forKey: key as NSString)
+        guard let artwork else { return nil }
+        let size = CGSize(width: side, height: side)
+        let image = await Task.detached(priority: .utility) { artwork.image(at: size) }.value
+        if let image { cache.setObject(image, forKey: key as NSString) }
         return image
     }
 }
@@ -85,12 +88,14 @@ struct Cover: View {
         .task(id: track?.id) {
             guard image == nil, let track else { return }
             if let art = track.artwork {
-                loaded = Artwork.fromLibrary(art, key: track.id, side: side * 3)
+                loaded = await Artwork.fromLibrary(art, key: track.id, side: side * 3)
                 return
             }
             if let hit = Artwork.cached(track.id) { loaded = hit; return }
-            guard let url = track.url else { return }
-            loaded = await Artwork.load(url: url, scoped: track.scoped, key: track.id)
+            // Файлы из папок и «Файлов» читает только загрузчик трека: у них
+            // охраняемый доступ, и второй читатель отбирает его у первого.
+            guard !track.scoped, let url = track.url else { return }
+            loaded = await Artwork.load(url: url, key: track.id)
         }
     }
 }

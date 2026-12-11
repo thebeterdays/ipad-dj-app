@@ -585,9 +585,15 @@ final class DeckModel: ObservableObject {
         }
         if let index = queue.firstIndex(of: track) { queueIndex = index }
         load(url: url, title: track.title, artist: track.artist, scoped: track.scoped)
-        // Медиатека отдаёт обложку сразу, без чтения файла.
+        // Медиатека отдаёт обложку, не читая файл. Распаковка не на главном потоке.
         if let art = track.artwork {
-            cover = Artwork.fromLibrary(art, key: track.id, side: 300)
+            let key = track.id
+            let serial = loadSerial
+            Task { @MainActor [weak self] in
+                let picture = await Artwork.fromLibrary(art, key: key, side: 300)
+                guard let self, self.loadSerial == serial else { return }
+                if picture != nil { self.cover = picture }
+            }
         }
     }
 
@@ -596,12 +602,6 @@ final class DeckModel: ObservableObject {
         error = nil
         cover = nil
         loadSerial += 1
-        let serial = loadSerial
-        Task { @MainActor [weak self] in
-            let picture = await Artwork.load(url: url, scoped: scoped)
-            guard let self, self.loadSerial == serial, self.cover == nil else { return }
-            self.cover = picture
-        }
         let analyse = settings.autoAnalyse
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let opened = scoped ? url.startAccessingSecurityScopedResource() : false
@@ -681,6 +681,7 @@ final class DeckModel: ObservableObject {
         current = track
         cuePoint = 0; previewing = false
         hotCues = Array(repeating: nil, count: 8)
+        if let data = track.artwork, let picture = UIImage(data: data) { cover = picture }
         trackTitle = track.title
         trackArtist = track.artist
         fileRate = track.rate

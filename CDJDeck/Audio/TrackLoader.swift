@@ -28,6 +28,10 @@ struct TrackData {
     let firstBeat: Double
     let confidence: Double
 
+    /// Обложка из тегов файла. Читается здесь же, пока доступ к файлу открыт:
+    /// отдельный читатель отбирал бы доступ у загрузчика на полпути.
+    let artwork: Data?
+
     var duration: Double { rate > 0 ? Double(frames) / rate : 0 }
 
     func release() {
@@ -110,7 +114,30 @@ enum TrackLoader {
             format: "\(kind) · \(Int(rate)) Hz · \(format.channelCount > 1 ? "стерео" : "моно")",
             peaks: waves.peaks, lowPeaks: waves.low, midPeaks: waves.mid, highPeaks: waves.high,
             overview: waves.overview, overviewLow: waves.overviewLow, overviewHigh: waves.overviewHigh,
-            bpm: beat?.bpm ?? 0, firstBeat: beat?.firstBeat ?? 0, confidence: beat?.confidence ?? 0)
+            bpm: beat?.bpm ?? 0, firstBeat: beat?.firstBeat ?? 0, confidence: beat?.confidence ?? 0,
+            artwork: artwork(url: url))
+    }
+
+    /// Картинка из тегов. Ждём недолго и без неё обходимся: трек важнее.
+    private static func artwork(url: URL) -> Data? {
+        let asset = AVURLAsset(url: url)
+        var result: Data?
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            if let items = try? await asset.load(.commonMetadata) {
+                for item in items where item.commonKey == .commonKeyArtwork {
+                    if let data = try? await item.load(.dataValue) {
+                        result = data
+                        break
+                    }
+                }
+            }
+            done.signal()
+        }
+        // Поток фоновый, главный мы не держим. Ждём чуть-чуть: на медленном
+        // файле лучше остаться без картинки, чем задержать трек.
+        _ = done.wait(timeout: .now() + 1)
+        return result
     }
 
     // MARK: Waveform

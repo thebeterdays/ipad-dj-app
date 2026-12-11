@@ -22,78 +22,45 @@ private func columnWidth(_ detail: Int) -> CGFloat {
 
 /// Волна вокруг текущей позиции. Вся отрисовка — в `drawZoomWave`.
 ///
-/// Позиция читается прямо из `DeckCore`, то есть из часов аудиопотока, а
-/// рисует слой по своему таймеру экрана. Раньше волна ехала рывками по
-/// публикациям модели 30 раз в секунду: между ними она стояла, а потом
-/// прыгала. Сам слой `Equatable`, так что обновления модели его больше не
-/// дёргают — он перерисовывается только по своим часам.
+/// Позиция читается прямо из `DeckCore`, то есть из часов аудиопотока, а не
+/// из копии в модели: копия обновляется 30 раз в секунду и отстаёт.
+/// Перерисовку ведут два источника сразу, и это сознательно: свой таймер
+/// экрана, пока дека играет, и обычные публикации модели. `.equatable()`
+/// здесь был ошибкой — он отсекал перерисовку всего слоя вместе с кадрами
+/// таймера, и волна стояла, пока не нажмёшь стоп.
 struct ZoomWave: View {
     @EnvironmentObject var model: DeckModel
     @EnvironmentObject var settings: Settings
     @Environment(\.theme) var t
     let seconds: Double
 
-    var body: some View {
-        ZoomWaveLayer(core: model.core,
-                      token: model.waveToken,
-                      live: model.playing || model.touched || model.loading,
-                      seconds: seconds,
-                      input: ZoomInput(peaks: model.peaks,
-                                       low: model.lowPeaks, mid: model.midPeaks, high: model.highPeaks,
-                                       peakBin: TrackLoader.peakBin,
-                                       position: 0,
-                                       rate: model.fileRate,
-                                       seconds: seconds,
-                                       beatFrames: model.beatFrames,
-                                       firstBeat: model.firstBeat,
-                                       cue: model.cuePoint,
-                                       hotCues: model.hotCues,
-                                       loopIn: model.loopIn, loopOut: model.loopOut,
-                                       loopOn: model.loopOn,
-                                       columnWidth: columnWidth(settings.waveDetail),
-                                       beatsPerSquare: 4 * max(1, settings.squareBars)),
-                      style: t.waveStyle)
-            .equatable()
-    }
-}
-
-private struct ZoomWaveLayer: View, Equatable {
-    let core: DeckCore
-    let token: Int
-    let live: Bool
-    let seconds: Double
-    let input: ZoomInput
-    let style: WaveStyle
-
-    /// Позиция сознательно не сравнивается: её слой берёт сам, каждый кадр.
-    static func == (a: ZoomWaveLayer, b: ZoomWaveLayer) -> Bool {
-        a.token == b.token && a.live == b.live && a.seconds == b.seconds
-            && a.style.bg == b.style.bg && a.style.ink == b.style.ink
-            && a.input.rate == b.input.rate
-            && a.input.beatFrames == b.input.beatFrames
-            && a.input.firstBeat == b.input.firstBeat
-            && a.input.cue == b.input.cue
-            && a.input.hotCues == b.input.hotCues
-            && a.input.loopIn == b.input.loopIn
-            && a.input.loopOut == b.input.loopOut
-            && a.input.loopOn == b.input.loopOn
-            && a.input.columnWidth == b.input.columnWidth
-            && a.input.beatsPerSquare == b.input.beatsPerSquare
+    private var input: ZoomInput {
+        ZoomInput(peaks: model.peaks,
+                  low: model.lowPeaks, mid: model.midPeaks, high: model.highPeaks,
+                  peakBin: TrackLoader.peakBin,
+                  position: model.core.position,
+                  rate: model.fileRate,
+                  seconds: seconds,
+                  beatFrames: model.beatFrames,
+                  firstBeat: model.firstBeat,
+                  cue: model.cuePoint,
+                  hotCues: model.hotCues,
+                  loopIn: model.loopIn, loopOut: model.loopOut,
+                  loopOn: model.loopOn,
+                  columnWidth: columnWidth(settings.waveDetail),
+                  beatsPerSquare: 4 * max(1, settings.squareBars))
     }
 
     var body: some View {
-        if live {
-            TimelineView(.animation) { _ in canvas }
-        } else {
-            TimelineView(.periodic(from: .now, by: 1.0 / 20)) { _ in canvas }
-        }
-    }
-
-    private var canvas: some View {
-        Canvas { ctx, size in
-            var w = input
-            w.position = core.position
-            drawZoomWave(&ctx, size: size, w, style)
+        let live = model.playing || model.touched || model.loading
+        let style = t.waveStyle
+        let core = model.core
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !live)) { _ in
+            Canvas { ctx, size in
+                var w = input
+                w.position = core.position
+                drawZoomWave(&ctx, size: size, w, style)
+            }
         }
     }
 }

@@ -44,6 +44,8 @@ final class MusicLibrary: ObservableObject {
     @Published var recents: [RecentFile] = []
     @Published var crateTracks: [LibraryTrack] = []
     @Published var openCrate: Crate?
+    /// Папка, доступ к которой мы держим открытым, пока крейт открыт.
+    private var heldFolder: URL?
     @Published var note: String?
 
     /// How many tracks in the media library are locked by DRM.
@@ -141,9 +143,11 @@ final class MusicLibrary: ObservableObject {
         encode(recents, "recents")
     }
 
-    /// Lists the audio files of a crate. The folder's security scope stays
-    /// open while its tracks are listed and loaded.
+    /// Показывает музыку крейта. Доступ к папке остаётся открытым, пока крейт
+    /// открыт: трек грузится позже, уже после выхода отсюда, и без доступа
+    /// чтение падает с ошибкой. Закрываем при переходе к другому крейту.
     func open(_ crate: Crate) {
+        releaseFolder()
         openCrate = crate
         crateTracks = []
         note = nil
@@ -151,8 +155,7 @@ final class MusicLibrary: ObservableObject {
             note = "Папка «\(crate.name)» больше недоступна"
             return
         }
-        let opened = folder.startAccessingSecurityScopedResource()
-        defer { if opened { folder.stopAccessingSecurityScopedResource() } }
+        if folder.startAccessingSecurityScopedResource() { heldFolder = folder }
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
         guard let walker = FileManager.default.enumerator(at: folder,
                                                           includingPropertiesForKeys: keys,
@@ -175,6 +178,14 @@ final class MusicLibrary: ObservableObject {
     }
 
     func url(for recent: RecentFile) -> URL? { resolve(recent.bookmark) }
+
+    /// Отпускает доступ к папке открытого крейта.
+    func releaseFolder() {
+        if let folder = heldFolder {
+            folder.stopAccessingSecurityScopedResource()
+            heldFolder = nil
+        }
+    }
 
     static func isAudio(_ url: URL) -> Bool {
         guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else {
