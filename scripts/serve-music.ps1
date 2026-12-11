@@ -1,26 +1,30 @@
 ﻿# CDJDeck: раздача папки с музыкой по Wi-Fi для iPad.
 #
-#   Двойной щелчок по serve-music.bat, или перетащите папку на этот .bat,
-#   или в PowerShell:  .\serve-music.ps1 -Folder "D:\Music\dj" -Port 8080
+# По умолчанию раздаётся та папка, где лежит сам скрипт, со всем,
+# что в ней вложено: кладёте оба файла в папку с музыкой и запускаете.
+#
+#   serve-music.bat                      — раздать свою папку целиком
+#   перетащить папку на serve-music.bat  — раздать другую папку
+#   serve-music.bat 8090                 — своя папка, другой порт
+#   serve-music.bat "D:\Music\dj" 8090   — своя папка и свой порт
+#   stop-music.bat                       — остановить сервер, освободить порт
+#   ip-music.bat                         — только показать свой адрес
 #
 # Питон не нужен: сервер здесь свой, на обычных средствах Windows.
-# Окно держите открытым, пока играете. Ctrl-C — остановить.
+# Права администратора не нужны. Ctrl-C — остановить.
 param(
     [string]$Folder,
-    [int]$Port = 8080
+    [int]$Port = 8080,
+    # Остановить сервер и освободить порт.
+    [switch]$Stop,
+    # Только показать адрес этого ПК и выйти.
+    [switch]$ShowIp,
+    # Не спрашивать, если порт держит чужая программа.
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
-
-if ([string]::IsNullOrWhiteSpace($Folder)) { $Folder = Join-Path $env:USERPROFILE "Music" }
-if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
-    Write-Host "Нет такой папки: $Folder" -ForegroundColor Red
-    Write-Host "Перетащите папку с музыкой на serve-music.bat или укажите её первым параметром."
-    Read-Host "Enter — закрыть"
-    exit 1
-}
-$root = (Resolve-Path -LiteralPath $Folder).Path.TrimEnd('\')
 
 $types = @{
     ".mp3" = "audio/mpeg"; ".m4a" = "audio/mp4";  ".aac"  = "audio/aac";
@@ -28,6 +32,8 @@ $types = @{
     ".flac" = "audio/flac"; ".ogg" = "audio/ogg"; ".caf"  = "audio/x-caf";
     ".mp4" = "video/mp4"
 }
+
+# --- адрес в сети ---------------------------------------------------------
 
 function Get-LanAddresses {
     $found = @()
@@ -47,6 +53,130 @@ function Get-LanAddresses {
     # Домашние сети обычно 192.168.x.x — такой адрес ставим первым.
     return @($found | Sort-Object { if ($_ -like "192.168.*") { 0 } elseif ($_ -like "10.*") { 1 } else { 2 } })
 }
+
+function Show-Address {
+    param([int]$Port, [switch]$Copy)
+    $addresses = Get-LanAddresses
+    if ($addresses.Count -eq 0) {
+        Write-Host "Не вижу адрес в сети: проверьте, что ПК подключён к тому же Wi-Fi, что iPad." -ForegroundColor Yellow
+        return $null
+    }
+    $main = "$($addresses[0]):$Port"
+    Write-Host ""
+    Write-Host "Ваш адрес для iPad (вкладка СЕТЬ):" -ForegroundColor Green
+    Write-Host "    $main" -ForegroundColor Green
+    if ($addresses.Count -gt 1) {
+        $others = ($addresses[1..($addresses.Count - 1)] | ForEach-Object { "${_}:$Port" }) -join ", "
+        Write-Host "Если не ответит, попробуйте другие адреса этого ПК: $others"
+    }
+    if ($Copy) {
+        try {
+            Set-Clipboard -Value $main
+            Write-Host "(адрес скопирован в буфер обмена)" -ForegroundColor DarkGray
+        } catch {
+            try { $main | clip.exe } catch { }
+        }
+    }
+    return $main
+}
+
+# --- занятый порт ---------------------------------------------------------
+
+function Get-PortOwner {
+    param([int]$Port)
+    try {
+        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+        if ($conn) {
+            $name = "неизвестно"
+            try { $name = (Get-Process -Id $conn.OwningProcess -ErrorAction Stop).ProcessName } catch { }
+            return [pscustomobject]@{ Owner = [int]$conn.OwningProcess; Name = $name }
+        }
+    } catch { }
+    # Если Get-NetTCPConnection нет — разбираем netstat.
+    try {
+        $line = netstat -ano -p tcp |
+                Select-String -Pattern (":" + $Port + "\s") |
+                Select-String -Pattern "LISTENING" |
+                Select-Object -First 1
+        if ($line) {
+            $parts = @(($line.ToString() -split "\s+") | Where-Object { $_ -ne "" })
+            $owner = 0
+            if ([int]::TryParse($parts[-1], [ref]$owner) -and $owner -gt 0) {
+                $name = "неизвестно"
+                try { $name = (Get-Process -Id $owner -ErrorAction Stop).ProcessName } catch { }
+                return [pscustomobject]@{ Owner = $owner; Name = $name }
+            }
+        }
+    } catch { }
+    return $null
+}
+
+function Clear-Port {
+    param([int]$Port, [switch]$Force, [switch]$Quiet)
+    $holder = Get-PortOwner -Port $Port
+    if (-not $holder) {
+        if (-not $Quiet) { Write-Host "Порт $Port свободен: сервер не запущен." }
+        return $true
+    }
+    # Системные процессы не трогаем ни при каких условиях.
+    if ($holder.Owner -le 4 -or @("System", "Idle", "svchost", "services") -contains $holder.Name) {
+        Write-Host "Порт $Port держит системный процесс ($($holder.Name), PID $($holder.Owner)) — снимать его нельзя." -ForegroundColor Red
+        Write-Host "Возьмите другой порт, например:  serve-music.bat 8090"
+        return $false
+    }
+    $ours = @("powershell", "pwsh", "python", "python3") -contains $holder.Name
+    if (-not $Force -and -not $ours) {
+        Write-Host "Порт $Port держит $($holder.Name) (PID $($holder.Owner)) — это не наш сервер." -ForegroundColor Yellow
+        $answer = Read-Host "Закрыть эту программу? (y — да, Enter — нет)"
+        if ($answer -notmatch "^(y|Y|д|Д)") {
+            Write-Host "Оставил как есть. Возьмите другой порт, например 8090."
+            return $false
+        }
+    }
+    try {
+        Stop-Process -Id $holder.Owner -Force -ErrorAction Stop
+        Start-Sleep -Milliseconds 500
+        Write-Host "Остановлено: $($holder.Name) (PID $($holder.Owner)). Порт $Port свободен." -ForegroundColor Green
+        return $true
+    } catch {
+        Write-Host "Не вышло остановить PID $($holder.Owner): $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "Закройте окно сервера вручную или возьмите другой порт."
+        return $false
+    }
+}
+
+# --- режимы без запуска сервера ------------------------------------------
+
+if ($ShowIp) {
+    [void](Show-Address -Port $Port -Copy)
+    Write-Host ""
+    Read-Host "Enter — закрыть"
+    exit 0
+}
+
+if ($Stop) {
+    Write-Host ""
+    $done = Clear-Port -Port $Port -Force:$Force
+    Write-Host ""
+    Read-Host "Enter — закрыть"
+    if ($done) { exit 0 } else { exit 1 }
+}
+
+# --- что раздаём ----------------------------------------------------------
+
+# Без указания папки раздаём ту, где лежит скрипт, вместе со вложенными.
+if ([string]::IsNullOrWhiteSpace($Folder)) {
+    $Folder = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+}
+if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
+    Write-Host "Нет такой папки: $Folder" -ForegroundColor Red
+    Write-Host "Положите скрипт в папку с музыкой, или перетащите папку на serve-music.bat."
+    Read-Host "Enter — закрыть"
+    exit 1
+}
+$root = (Resolve-Path -LiteralPath $Folder).Path.TrimEnd('\')
+
+# --- отдача -------------------------------------------------------------
 
 function New-Listing {
     param([string]$Dir)
@@ -82,93 +212,114 @@ function Send-Text {
     if (-not $HeadOnly -and $bytes.Length -gt 0) { $Stream.Write($bytes, 0, $bytes.Length) }
 }
 
+# --- запуск ---------------------------------------------------------------
+
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $Port)
 try {
     $listener.Start()
 } catch {
-    Write-Host "Порт $Port занят или закрыт: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "Запустите с другим портом, например:  serve-music.bat ""$root"" 8090"
-    Read-Host "Enter — закрыть"
-    exit 1
+    Write-Host ""
+    Write-Host "Порт $Port занят." -ForegroundColor Yellow
+    if (Clear-Port -Port $Port -Force:$Force) {
+        try {
+            $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $Port)
+            $listener.Start()
+        } catch {
+            Write-Host "Всё равно не поднимается: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "Бывает, что порт зарезервирован системой (WSL, Hyper-V). Проверить:"
+            Write-Host "    netsh int ipv4 show excludedportrange tcp"
+            Write-Host "Проще взять другой порт:  serve-music.bat 8090"
+            Read-Host "Enter — закрыть"
+            exit 1
+        }
+    } else {
+        Read-Host "Enter — закрыть"
+        exit 1
+    }
 }
 
 Write-Host ""
 Write-Host "Раздаю папку: $root"
-$addresses = Get-LanAddresses
-if ($addresses.Count -eq 0) {
-    Write-Host "Не вижу адрес в сети: проверьте, что ПК подключён к тому же Wi-Fi, что iPad." -ForegroundColor Yellow
-} else {
-    Write-Host ""
-    Write-Host "На iPad в приложении, вкладка СЕТЬ, впишите:" -ForegroundColor Green
-    Write-Host "    $($addresses[0]):$Port" -ForegroundColor Green
-    if ($addresses.Count -gt 1) {
-        Write-Host "Если не ответит, попробуйте другие адреса этого ПК: $(($addresses[1..($addresses.Count-1)] | ForEach-Object { "${_}:$Port" }) -join ', ')"
-    }
+$address = Show-Address -Port $Port -Copy
+if ($address) {
+    try { $Host.UI.RawUI.WindowTitle = "CDJDeck — $address" } catch { }
 }
 Write-Host ""
+# Считаем после адреса: на большой папке это не мгновенно, а порт уже слушает.
+$found = @(Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
+           Where-Object { $types.ContainsKey($_.Extension.ToLower()) })
+Write-Host "Внутри, считая все вложенные папки: $($found.Count) треков"
+Write-Host ""
 Write-Host "Windows может спросить про доступ в сеть — разрешите для частной сети."
-Write-Host "Ctrl-C — остановить. Окно держите открытым, пока играете."
+Write-Host "Ctrl-C или stop-music.bat — остановить. Окно держите открытым, пока играете."
 Write-Host ""
 
-while ($true) {
-    $client = $listener.AcceptTcpClient()
-    $stream = $null
-    try {
-        $client.ReceiveTimeout = 5000
-        $client.SendTimeout = 120000
-        $stream = $client.GetStream()
-        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)
-        $request = $reader.ReadLine()
-        if ([string]::IsNullOrWhiteSpace($request)) { continue }
-        while ($true) { $header = $reader.ReadLine(); if ([string]::IsNullOrEmpty($header)) { break } }
+try {
+    while ($true) {
+        $client = $listener.AcceptTcpClient()
+        $stream = $null
+        try {
+            $client.ReceiveTimeout = 5000
+            $client.SendTimeout = 120000
+            $stream = $client.GetStream()
+            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)
+            $request = $reader.ReadLine()
+            if ([string]::IsNullOrWhiteSpace($request)) { continue }
+            while ($true) { $header = $reader.ReadLine(); if ([string]::IsNullOrEmpty($header)) { break } }
 
-        $bits = $request -split " "
-        $method = $bits[0]
-        $headOnly = ($method -eq "HEAD")
-        if ($method -ne "GET" -and -not $headOnly) {
-            Send-Text -Stream $stream -Line "405 Method Not Allowed" -Type "text/plain; charset=utf-8" -Body "Только GET" -HeadOnly $false
-            continue
-        }
-
-        $rawPath = if ($bits.Count -gt 1) { $bits[1] } else { "/" }
-        $cut = $rawPath.IndexOf("?")
-        if ($cut -ge 0) { $rawPath = $rawPath.Substring(0, $cut) }
-        $relative = [System.Uri]::UnescapeDataString($rawPath).TrimStart("/").Replace("/", "\")
-        $target = if ($relative -eq "") { $root } else { Join-Path $root $relative }
-
-        $full = $null
-        try { $full = [System.IO.Path]::GetFullPath($target) } catch { }
-        # Строго внутри раздаваемой папки: иначе C:\Music пустил бы и в C:\MusicPrivate.
-        $inside = $full -and ($full.TrimEnd('\').ToLower() -eq $root.ToLower() -or `
-                              $full.ToLower().StartsWith($root.ToLower() + '\'))
-        if (-not $inside) {
-            Write-Host "  отказ: $rawPath"
-            Send-Text -Stream $stream -Line "403 Forbidden" -Type "text/plain; charset=utf-8" -Body "Мимо папки нельзя" -HeadOnly $headOnly
-            continue
-        }
-
-        if (Test-Path -LiteralPath $full -PathType Container) {
-            Write-Host "  папка: $rawPath"
-            Send-Text -Stream $stream -Line "200 OK" -Type "text/html; charset=utf-8" -Body (New-Listing -Dir $full) -HeadOnly $headOnly
-        } elseif (Test-Path -LiteralPath $full -PathType Leaf) {
-            $ext = [System.IO.Path]::GetExtension($full).ToLower()
-            $type = if ($types.ContainsKey($ext)) { $types[$ext] } else { "application/octet-stream" }
-            $file = [System.IO.File]::OpenRead($full)
-            try {
-                Write-Host ("  отдаю: " + [System.IO.Path]::GetFileName($full) + " (" + [math]::Round($file.Length / 1MB, 1) + " МБ)")
-                Send-Head -Stream $stream -Line "200 OK" -Type $type -Length $file.Length
-                if (-not $headOnly) { $file.CopyTo($stream, 65536) }
-            } finally {
-                $file.Close()
+            $bits = $request -split " "
+            $method = $bits[0]
+            $headOnly = ($method -eq "HEAD")
+            if ($method -ne "GET" -and -not $headOnly) {
+                Send-Text -Stream $stream -Line "405 Method Not Allowed" -Type "text/plain; charset=utf-8" -Body "Только GET" -HeadOnly $false
+                continue
             }
-        } else {
-            Write-Host "  нет файла: $rawPath"
-            Send-Text -Stream $stream -Line "404 Not Found" -Type "text/plain; charset=utf-8" -Body "Нет такого" -HeadOnly $headOnly
+
+            $rawPath = if ($bits.Count -gt 1) { $bits[1] } else { "/" }
+            $cut = $rawPath.IndexOf("?")
+            if ($cut -ge 0) { $rawPath = $rawPath.Substring(0, $cut) }
+            $relative = [System.Uri]::UnescapeDataString($rawPath).TrimStart("/").Replace("/", "\")
+            $target = if ($relative -eq "") { $root } else { Join-Path $root $relative }
+
+            $full = $null
+            try { $full = [System.IO.Path]::GetFullPath($target) } catch { }
+            # Строго внутри раздаваемой папки: иначе C:\Music пустил бы и в C:\MusicPrivate.
+            $inside = $full -and ($full.TrimEnd('\').ToLower() -eq $root.ToLower() -or `
+                                  $full.ToLower().StartsWith($root.ToLower() + '\'))
+            if (-not $inside) {
+                Write-Host "  отказ: $rawPath"
+                Send-Text -Stream $stream -Line "403 Forbidden" -Type "text/plain; charset=utf-8" -Body "Мимо папки нельзя" -HeadOnly $headOnly
+                continue
+            }
+
+            if (Test-Path -LiteralPath $full -PathType Container) {
+                Write-Host "  папка: $rawPath"
+                Send-Text -Stream $stream -Line "200 OK" -Type "text/html; charset=utf-8" -Body (New-Listing -Dir $full) -HeadOnly $headOnly
+            } elseif (Test-Path -LiteralPath $full -PathType Leaf) {
+                $ext = [System.IO.Path]::GetExtension($full).ToLower()
+                $type = if ($types.ContainsKey($ext)) { $types[$ext] } else { "application/octet-stream" }
+                $file = [System.IO.File]::OpenRead($full)
+                try {
+                    Write-Host ("  отдаю: " + [System.IO.Path]::GetFileName($full) + " (" + [math]::Round($file.Length / 1MB, 1) + " МБ)")
+                    Send-Head -Stream $stream -Line "200 OK" -Type $type -Length $file.Length
+                    if (-not $headOnly) { $file.CopyTo($stream, 65536) }
+                } finally {
+                    $file.Close()
+                }
+            } else {
+                Write-Host "  нет файла: $rawPath"
+                Send-Text -Stream $stream -Line "404 Not Found" -Type "text/plain; charset=utf-8" -Body "Нет такого" -HeadOnly $headOnly
+            }
+        } catch {
+            Write-Host "  сбой: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        } finally {
+            if ($stream) { try { $stream.Flush() } catch { } }
+            try { $client.Close() } catch { }
         }
-    } catch {
-        Write-Host "  сбой: $($_.Exception.Message)" -ForegroundColor DarkYellow
-    } finally {
-        if ($stream) { try { $stream.Flush() } catch { } }
-        try { $client.Close() } catch { }
     }
+} finally {
+    # Чтобы порт освободился сразу, а не висел после закрытия окна.
+    try { $listener.Stop() } catch { }
+    Write-Host ""
+    Write-Host "Сервер остановлен, порт $Port свободен."
 }
