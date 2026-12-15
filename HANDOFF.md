@@ -160,6 +160,10 @@ OFL, лицензия и readme лежат рядом). Фирменный Ndot 
 
 Эффект включается пальцем: `FXPad` и `TouchStrip` сами зовут `setFXOn(true)` на касание и `releaseFX()` на отпускание, замки (`fxLatched`, `filterLatched`) оставляют включённым. Большой пад поверх любого экрана — `FXPadOverlay`, открывается из `FXQuickPanel` через `model.fxPadOpen`.
 
+Фильтр живёт в `UI/FilterPad.swift` — один вид на три места: компактный (`compact: true`) в `FXQuickPanel`, полный в `EffectsView` (карточка 02) и в `FXPadOverlay`. Значение −1…1 идёт в `setFilter`, отпускание — в `releaseFilter` (вернётся в центр, если нет `filterLatched`). Площадка |p| < 0.06 прилипает к нулю, на смене стороны щёлкает `UIImpactFeedbackGenerator`. В компактном виде нажатие на имя зовёт `cycleKind` — на плеере нет места под отдельный ряд стрелок.
+
+Слои поверх экрана (`ErrorBar`, `FXPadOverlay`, `LoadingVeil`) в `RootView` стоят ДО `.environment(\.theme, theme)`: если поставить после, среда до них не доходит и они рисуются светлыми в тёмной теме.
+
 Цветные эффекты (`ColorFX`: filter, sweep, crush, dubEcho, noise, space) живут в том же `FXEngine` до бит-эффекта, как канальная ручка на пульте, и управляются одним двусторонним значением `colorFilter`.
 
 Уровни эффектов проверяются вне приложения: `swiftc -O -o /tmp/fx main.swift CDJDeck/Audio/FXEngine.swift CDJDeck/Audio/DSP.swift` с прогоном синтетического сигнала через все эффекты ловит NaN, тишину и клиппинг (так нашлись FLANGER и SWEEP, которые били в ограничитель).

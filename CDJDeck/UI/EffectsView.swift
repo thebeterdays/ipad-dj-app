@@ -62,18 +62,11 @@ struct EffectsView: View {
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
-                               bipolar: true, active: abs(model.filter) > 0.03,
-                               height: 42,
-                               caption: abs(model.filter) < 0.03 ? "0"
-                                : String(format: "%+.0f", model.filter * 100)) {
-                        model.setFilter($0)
-                    } released: {
-                        model.releaseFilter()
-                    }
-                    LockButton(on: model.filterLatched, height: 42) { model.toggleFilterLatch() }
-                }
+                FilterPad(kind: model.colorKind, value: model.filter,
+                          active: abs(model.filter) > 0.03, latched: model.filterLatched,
+                          changed: { model.setFilter($0) },
+                          released: { model.releaseFilter() },
+                          toggleLatch: { model.toggleFilterLatch() })
             }
             .panel(14)
 

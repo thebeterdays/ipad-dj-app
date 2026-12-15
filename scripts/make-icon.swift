@@ -57,9 +57,10 @@ func variantD(_ c: CGContext, _ s: Double) { knobStyle(c, s) }
 func variantE(_ c: CGContext, _ s: Double) { platter(c, s, needle: true, light: true) }
 
 func render(_ draw: (CGContext, Double) -> Void, _ size: Double) -> CGImage {
+    // Без альфы: прозрачность в значке iOS не любит.
     let c = CGContext(data: nil, width: Int(size), height: Int(size), bitsPerComponent: 8,
                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     draw(c, size)
     return c.makeImage()!
 }
@@ -71,7 +72,63 @@ func write(_ image: CGImage, _ path: String) {
     CGImageDestinationFinalize(dest)
 }
 
+/// Полный набор размеров для iPad. Одной картинки 1024 мало: iPadOS берёт
+/// из каталога 76@2x и 83.5@2x, и без них на экране остаётся старый значок.
+func writeAppIconSet(_ draw: (CGContext, Double) -> Void, to dir: String) {
+    struct Item { let idiom: String; let size: String; let scale: Int; let px: Double }
+    let items: [Item] = [
+        Item(idiom: "ipad", size: "20x20", scale: 1, px: 20),
+        Item(idiom: "ipad", size: "20x20", scale: 2, px: 40),
+        Item(idiom: "ipad", size: "29x29", scale: 1, px: 29),
+        Item(idiom: "ipad", size: "29x29", scale: 2, px: 58),
+        Item(idiom: "ipad", size: "40x40", scale: 1, px: 40),
+        Item(idiom: "ipad", size: "40x40", scale: 2, px: 80),
+        Item(idiom: "ipad", size: "76x76", scale: 1, px: 76),
+        Item(idiom: "ipad", size: "76x76", scale: 2, px: 152),
+        Item(idiom: "ipad", size: "83.5x83.5", scale: 2, px: 167),
+    ]
+    var lines: [String] = []
+    for item in items {
+        let name = "icon-\(Int(item.px)).png"
+        write(render(draw, item.px), dir + "/" + name)
+        lines.append("""
+            {
+              "filename" : "\(name)",
+              "idiom" : "\(item.idiom)",
+              "scale" : "\(item.scale)x",
+              "size" : "\(item.size)"
+            }
+        """)
+    }
+    write(render(draw, 1024), dir + "/icon-1024.png")
+    lines.append("""
+        {
+          "filename" : "icon-1024.png",
+          "idiom" : "ios-marketing",
+          "scale" : "1x",
+          "size" : "1024x1024"
+        }
+    """)
+    let json = """
+    {
+      "images" : [
+    \(lines.joined(separator: ",\n"))
+      ],
+      "info" : {
+        "author" : "xcode",
+        "version" : 1
+      }
+    }
+    """
+    try? json.write(toFile: dir + "/Contents.json", atomically: true, encoding: .utf8)
+    print("набор значков записан:", dir)
+}
+
 let out = CommandLine.arguments[1]
+if CommandLine.arguments.count > 2 {
+    writeAppIconSet(variantD, to: CommandLine.arguments[2])
+    exit(0)
+}
 write(render(variantC, 1024), out + "/icon-C.png")
 write(render(variantD, 1024), out + "/icon-D.png")
 write(render(variantE, 1024), out + "/icon-E.png")

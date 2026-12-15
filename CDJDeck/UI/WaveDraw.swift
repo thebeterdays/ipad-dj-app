@@ -274,9 +274,11 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
 /// и волна шла бы волнами на месте. Точки привязаны к центру столбика и к
 /// средней линии, поэтому едут вместе с волной, а не мерцают на месте.
 func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ s: WaveStyle) {
-    let top: CGFloat = 16                       // место под номера тактов
+    let top: CGFloat = 18                       // метки: CUE и хот-кью
+    let lane: CGFloat = 18                      // ритм-линейка снизу
     let waveTop = top
-    let waveH = size.height - top
+    let waveH = size.height - top - lane
+    let laneY = waveTop + waveH
     let middle = waveTop + waveH / 2
     let head = size.width * min(max(s.head, 0.1), 0.9)
     let perPoint = w.rate * w.seconds / Double(size.width)
@@ -286,10 +288,20 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
     let toFrame = pos + Double(size.width - head) * perPoint
     let xOf: (Double) -> CGFloat = { head + CGFloat(($0 - pos) / perPoint) }
 
-    // Сетка тактов: тонкие линии, номера сверху.
-    var quarters = Path(), bars = Path()
+    // Подложка линейки.
+    ctx.fill(Path(CGRect(x: 0, y: laneY, width: size.width, height: lane)),
+             with: .color(s.dim.opacity(0.35)))
+
+    // Сетка. Квадрат виден заливкой через один и толстой линией, такт —
+    // линией потоньше, четверть — короткой засечкой по средней линии.
+    // Бледных линий во всю высоту мало: на точечной волне их не видно.
+    var quarters = Path(), bars = Path(), squares = Path(), shade = Path()
+    var laneDots = Path(), laneBars = Path(), laneSquares = Path()
+    var liveMark: CGRect?
     var numbers: [(CGFloat, String)] = []
     let beatPx = CGFloat(w.beatFrames / perPoint)
+    let beatsPerSquare = max(4, w.beatsPerSquare)
+    let currentBeat = w.beatFrames > 1 ? Int(floor((pos - w.firstBeat) / w.beatFrames)) : .min
     if w.beatFrames > 1 {
         var index = Int(floor((fromFrame - w.firstBeat) / w.beatFrames))
         while true {
@@ -298,21 +310,50 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
             defer { index += 1 }
             guard frame >= 0 else { continue }
             let cx = xOf(frame)
-            if floorMod(index, 4) == 0 {
-                bars.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))
-                if beatPx * 4 >= 40 {
-                    if s.barNumbers { numbers.append((cx + 5, "\(index / 4 + 1)")) }
+            let inSquare = floorMod(index, beatsPerSquare)
+            let isBar = floorMod(index, 4) == 0
+            let laneMid = laneY + lane / 2
+
+            if inSquare == 0 {
+                let squareIndex = (index - inSquare) / beatsPerSquare
+                let width = CGFloat(w.beatFrames * Double(beatsPerSquare) / perPoint)
+                if floorMod(squareIndex, 2) == 1 {
+                    shade.addRect(CGRect(x: cx, y: waveTop, width: width, height: waveH))
                 }
-            } else if beatPx >= 10 {
-                quarters.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))
+                squares.addRect(CGRect(x: cx - 1, y: waveTop, width: 2, height: waveH))
+                let box = CGRect(x: cx + 1, y: laneY + 2, width: 19, height: lane - 4)
+                laneSquares.addRect(box)
+                if s.barNumbers, width > 34 {
+                    numbers.append((box.midX, "\(squareIndex + 1)"))
+                }
+            } else if isBar {
+                bars.addRect(CGRect(x: cx - 0.75, y: waveTop, width: 1.5, height: waveH))
+                laneBars.addRect(CGRect(x: cx - 3, y: laneMid - 3, width: 6, height: 6))
+            } else if beatPx >= 8 {
+                // Засечки у краёв: в середине их съедает волна.
+                quarters.addRect(CGRect(x: cx, y: waveTop, width: 1, height: 7))
+                quarters.addRect(CGRect(x: cx, y: laneY - 7, width: 1, height: 7))
+                laneDots.addEllipse(in: CGRect(x: cx - 1.4, y: laneMid - 1.4,
+                                               width: 2.8, height: 2.8))
+            }
+            // Текущая доля горит красным: по ней видно, куда идёт счёт.
+            if index == currentBeat {
+                let w2: CGFloat = inSquare == 0 ? 19 : (isBar ? 8 : 5)
+                liveMark = CGRect(x: cx + (inSquare == 0 ? 1 : -w2 / 2), y: laneY + 2,
+                                  width: w2, height: lane - 4)
             }
         }
     }
-    ctx.fill(quarters, with: .color(s.dim.opacity(0.5)))
-    ctx.fill(bars, with: .color(s.dim))
+    ctx.fill(shade, with: .color(s.dim.opacity(0.55)))
+    ctx.fill(laneDots, with: .color(s.mid))
+    ctx.fill(laneBars, with: .color(s.ink))
+    ctx.fill(laneSquares, with: .color(s.ink))
+    if let liveMark {
+        ctx.fill(Path(liveMark), with: .color(s.playhead ?? s.accent))
+    }
     for (x, text) in numbers {
-        ctx.draw(Text(text).font(s.numberFont).foregroundColor(s.dim),
-                 at: CGPoint(x: x, y: top / 2), anchor: .leading)
+        ctx.draw(Text(text).font(s.numberFont).foregroundColor(s.labelInk),
+                 at: CGPoint(x: x, y: laneY + lane / 2))
     }
 
     // Столбики: сетка от данных, как в обычной теме.
@@ -360,6 +401,15 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
     ctx.fill(played, with: .color(s.dim))
     ctx.fill(ahead, with: .color(s.ink))
 
+    // Линии сетки — поверх волны и с просветом по краям: тонкая линия под
+    // точками не читается, а просвет в цвет фона отделяет её от столбика.
+    ctx.fill(quarters.strokedPath(StrokeStyle(lineWidth: 3)), with: .color(s.bg))
+    ctx.fill(quarters, with: .color(s.grid))
+    ctx.fill(bars.strokedPath(StrokeStyle(lineWidth: 3)), with: .color(s.bg))
+    ctx.fill(bars, with: .color(s.mid))
+    ctx.fill(squares.strokedPath(StrokeStyle(lineWidth: 3)), with: .color(s.bg))
+    ctx.fill(squares, with: .color(s.ink))
+
     // Петля: скобки, как в макете, а не заливка.
     if w.loopIn >= 0 && w.loopOut > w.loopIn {
         let x0 = xOf(w.loopIn), x1 = xOf(w.loopOut)
@@ -368,17 +418,17 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
         let arm: CGFloat = 10
         brackets.move(to: CGPoint(x: x0 + arm, y: waveTop + 2))
         brackets.addLine(to: CGPoint(x: x0, y: waveTop + 2))
-        brackets.addLine(to: CGPoint(x: x0, y: size.height - 2))
-        brackets.addLine(to: CGPoint(x: x0 + arm, y: size.height - 2))
+        brackets.addLine(to: CGPoint(x: x0, y: laneY - 2))
+        brackets.addLine(to: CGPoint(x: x0 + arm, y: laneY - 2))
         brackets.move(to: CGPoint(x: x1 - arm, y: waveTop + 2))
         brackets.addLine(to: CGPoint(x: x1, y: waveTop + 2))
-        brackets.addLine(to: CGPoint(x: x1, y: size.height - 2))
-        brackets.addLine(to: CGPoint(x: x1 - arm, y: size.height - 2))
+        brackets.addLine(to: CGPoint(x: x1, y: laneY - 2))
+        brackets.addLine(to: CGPoint(x: x1 - arm, y: laneY - 2))
         ctx.stroke(brackets, with: .color(color), lineWidth: 2)
         if x1 - x0 > 70, w.beatFrames > 1 {
             let beats = Int(((w.loopOut - w.loopIn) / w.beatFrames).rounded())
             ctx.draw(Text("LOOP \(beats)").font(s.numberFont).foregroundColor(color),
-                     at: CGPoint(x: (x0 + x1) / 2, y: waveTop + 22))
+                     at: CGPoint(x: (x0 + x1) / 2, y: waveTop + 14))
         }
     }
 
@@ -395,8 +445,7 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
         let x = xOf(frame)
         guard x >= -20 && x <= size.width else { continue }
         ctx.fill(Path(CGRect(x: x, y: waveTop, width: 1, height: waveH)), with: .color(color))
-        let box = CGRect(x: x, y: size.height - 18,
-                         width: label.count > 1 ? 34 : 18, height: 18)
+        let box = CGRect(x: x, y: 0, width: label.count > 1 ? 32 : 17, height: top - 1)
         ctx.fill(Path(box), with: .color(color))
         ctx.draw(Text(label).font(s.numberFont).foregroundColor(s.labelInk),
                  at: CGPoint(x: box.midX, y: box.midY))
@@ -450,7 +499,7 @@ func drawOverviewBars(_ ctx: inout GraphicsContext, size: CGSize, _ o: OverviewI
     if s.dotted {
         // Макет показывает весь трек сегментами с просветом; высоту сегмента
         // оставляем по громкости, иначе пропадёт структура трека.
-        let slot: CGFloat = 14
+        let slot: CGFloat = 6
         let count = max(1, Int(size.width / slot))
         var segs = Path()
         let middle = size.height / 2
@@ -461,7 +510,7 @@ func drawOverviewBars(_ ctx: inout GraphicsContext, size: CGSize, _ o: OverviewI
             for b in from..<min(to, o.bars.count) { peak = max(peak, o.bars[b]) }
             let h = max(2, CGFloat(peak) * (middle - 1))
             segs.addRect(CGRect(x: CGFloat(i) * slot, y: middle - h,
-                                width: slot - 2, height: h * 2))
+                                width: slot - 1.5, height: h * 2))
         }
         ctx.fill(segs, with: .color(s.ink))
         return

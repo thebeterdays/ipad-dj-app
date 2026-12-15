@@ -327,21 +327,8 @@ struct FXQuickPanel: View {
             stepper(name: model.fxKind.name, big: true,
                     back: { model.setFXKind(EffectsView.step(model.fxKind, -1)) },
                     next: { model.setFXKind(EffectsView.step(model.fxKind, 1)) })
-            stepper(name: model.colorKind.name, big: false,
-                    back: { model.cycleColorKind(-1) },
-                    next: { model.cycleColorKind(1) })
             HStack(spacing: 6) {
-                TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
-                           bipolar: true, active: abs(model.filter) > 0.03,
-                           height: 42, caption: filterText) {
-                    model.setFilter($0)
-                } released: {
-                    model.releaseFilter()
-                }
-                LockButton(on: model.filterLatched, height: 42) { model.toggleFilterLatch() }
-            }
-            HStack(spacing: 6) {
-                TouchStrip(title: "держать эффект", value: model.fxDepth, active: model.fxOn,
+                TouchStrip(title: "держать", value: model.fxDepth, active: model.fxOn,
                            height: 42,
                            caption: String(format: "%.0f%%", model.fxDepth * 100)) { value in
                     model.setFXDepth(value)
@@ -351,19 +338,17 @@ struct FXQuickPanel: View {
                 }
                 LockButton(on: model.fxLatched, height: 42) { model.toggleFXLatch() }
             }
-            HStack(spacing: 10) {
-                Label11(text: "выход")
-                LevelMeter(level: model.fxMeter, segments: 20).frame(height: 8)
-            }
+            FilterPad(kind: model.colorKind, value: model.filter,
+                      active: abs(model.filter) > 0.03, latched: model.filterLatched,
+                      compact: true,
+                      changed: { model.setFilter($0) },
+                      released: { model.releaseFilter() },
+                      toggleLatch: { model.toggleFilterLatch() },
+                      cycleKind: { model.cycleColorKind(1) })
             PadButton(title: "БОЛЬШОЙ ПАД", height: 38) { model.fxPadOpen = true }
             Spacer(minLength: 0)
         }
         .panel(14)
-    }
-
-    private var filterText: String {
-        if abs(model.filter) < 0.03 { return "0" }
-        return model.filter > 0 ? "+\(Int(model.filter * 100))" : "\(Int(model.filter * 100))"
     }
 
     private func stepper(name: String, big: Bool,

@@ -194,22 +194,31 @@ final class NetworkLibrary: ObservableObject {
         downloading = entry.name
         problem = nil
         URLSession.shared.downloadTask(with: url) { [weak self] temp, response, error in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.downloading = nil
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard let temp, error == nil, code == 200 else {
-                    done(nil, error?.localizedDescription ?? "Сервер ответил \(code)")
-                    return
-                }
+            // Файл переносим прямо здесь: как только обработчик вернётся,
+            // система удалит временный файл, и до главной очереди он уже не
+            // доживёт — скачивание падало именно на этом.
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            var failure: String?
+            if let temp, error == nil, code == 200 {
                 do {
                     try FileManager.default.createDirectory(at: Self.downloads,
                                                             withIntermediateDirectories: true)
                     try? FileManager.default.removeItem(at: local)
                     try FileManager.default.moveItem(at: temp, to: local)
-                    done(local, nil)
                 } catch {
-                    done(nil, error.localizedDescription)
+                    failure = error.localizedDescription
+                }
+            } else {
+                failure = error?.localizedDescription ?? "Сервер ответил \(code)"
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.downloading = nil
+                if let failure {
+                    self.problem = failure
+                    done(nil, failure)
+                } else {
+                    done(local, nil)
                 }
             }
         }.resume()

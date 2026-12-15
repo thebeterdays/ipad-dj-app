@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Большой пад поверх любого экрана: открывается кнопкой с плеера, работает
-/// одним пальцем. Палец лёг — эффект пошёл, ведёшь — меняются длина и
-/// глубина, снял — отпустило. Замки оставляют включённым.
+/// одним пальцем. Сверху XY-пад бит-эффекта, снизу фильтр во всю ширину —
+/// на плеере он помещается только полоской, а крутить его хочется ладонью.
 struct FXPadOverlay: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.theme) var t
@@ -41,7 +41,7 @@ struct FXPadOverlay: View {
 
                 HStack(spacing: 6) {
                     ForEach(FXKind.allCases) { kind in
-                        PadButton(title: kind.name, on: model.fxKind == kind, height: 38) {
+                        PadButton(title: kind.name, on: model.fxKind == kind, height: 36) {
                             model.setFXKind(kind)
                         }
                     }
@@ -59,27 +59,40 @@ struct FXPadOverlay: View {
                       })
                 .frame(maxHeight: .infinity)
 
-                HStack(spacing: 8) {
-                    TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
-                               bipolar: true, active: abs(model.filter) > 0.03,
-                               height: 48,
-                               caption: abs(model.filter) < 0.03 ? "центр"
-                                : String(format: "%+.0f", model.filter * 100)) {
-                        model.setFilter($0)
-                    } released: {
-                        model.releaseFilter()
+                HStack(alignment: .bottom, spacing: 14) {
+                    FilterPad(kind: model.colorKind, value: model.filter,
+                              active: abs(model.filter) > 0.03, latched: model.filterLatched,
+                              changed: { model.setFilter($0) },
+                              released: { model.releaseFilter() },
+                              toggleLatch: { model.toggleFilterLatch() })
+                    VStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            arrow("chevron.left") { model.cycleColorKind(-1) }
+                            Label11(text: "цвет")
+                            arrow("chevron.right") { model.cycleColorKind(1) }
+                        }
+                        PadButton(title: model.fxLatched ? "замок снять" : "замок эффекта",
+                                  on: model.fxLatched, height: 42, tint: t.accent) {
+                            model.toggleFXLatch()
+                        }
                     }
-                    LockButton(on: model.filterLatched, height: 48) { model.toggleFilterLatch() }
-                    PadButton(title: model.fxLatched ? "замок снять" : "замок эффекта",
-                              on: model.fxLatched, height: 48, tint: t.accent) {
-                        model.toggleFXLatch()
-                    }
-                    .frame(width: 180)
+                    .frame(width: 190)
                 }
-                .frame(height: 48)
             }
-            .frame(width: 840, height: 600)
+            .frame(width: 860, height: 620)
             .panel(18)
         }
+    }
+
+    private func arrow(_ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 34, height: 34)
+                .foregroundColor(t.text)
+                .overlay(Circle().stroke(t.edge, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -23,11 +23,9 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(20)
-        .foregroundColor(theme.text)
         .background(theme.bg.ignoresSafeArea())
-        .environment(\.theme, theme)
-        .preferredColorScheme(settings.colorScheme)
-        .statusBar(hidden: true)
+        // Слои поверх экрана ставим ДО темы: иначе среда к ним не доходит,
+        // и большой пад с экраном загрузки остаются светлыми в тёмной теме.
         .overlay(alignment: .bottom) { ErrorBar() }
         .overlay {
             if model.fxPadOpen { FXPadOverlay() }
@@ -39,6 +37,10 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .foregroundColor(theme.text)
+        .environment(\.theme, theme)
+        .preferredColorScheme(settings.colorScheme)
+        .statusBar(hidden: true)
         .animation(.easeInOut(duration: 0.18), value: model.loading)
         .animation(.easeInOut(duration: 0.18), value: net.downloading)
         .fileImporter(isPresented: $model.pickingFile,
