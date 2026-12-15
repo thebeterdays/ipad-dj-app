@@ -152,8 +152,8 @@ struct TopNav: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("CDJ·850").font(.mono(20))
-                Text("COMPANION").font(.mono(11)).tracking(t.tracking)
+                Text("CDJ·850").font(t.digits(20))
+                Text("COMPANION").font(.latin(11)).tracking(t.tracking)
                     .foregroundColor(t.dim)
             }
             .frame(width: 240, alignment: .leading)
@@ -184,7 +184,8 @@ struct TopNav: View {
                     .fill(model.devices.isEmpty ? t.dim.opacity(0.5) : t.green)
                     .frame(width: 8, height: 8)
                 Text(model.devices.isEmpty ? "НЕТ ПУЛЬТА · DECK 1" : "USB MIDI · DECK 1")
-                    .font(.mono(11)).tracking(t.tracking).lineLimit(1)
+                    .font(model.devices.isEmpty ? .mono(11) : .latin(11))
+                    .tracking(t.tracking).lineLimit(1)
             }
             .frame(width: 240, alignment: .trailing)
         }

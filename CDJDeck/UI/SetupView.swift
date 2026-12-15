@@ -49,6 +49,14 @@ struct SetupView: View {
                                    selected: settings.themeStyle, color: t.orange, height: 36) {
                             settings.themeStyle = $0
                         }
+                        HStack(spacing: 8) {
+                            Circle().fill(Font.ownFaces ? t.green : t.dim.opacity(0.5))
+                                .frame(width: 8, height: 8)
+                            Text(Font.ownFaces ? "ШРИФТЫ МАКЕТА НА МЕСТЕ: DOTO НА ЧИСЛА, SPACE MONO НА ВОЛНУ"
+                                               : "ШРИФТЫ МАКЕТА НЕ ЗАГРУЗИЛИСЬ, СТОЯТ СИСТЕМНЫЕ")
+                                .font(.ui(10, .medium)).foregroundColor(t.dim)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
                         Text("NOTHING — чёрно-белое оформление с красным акцентом и широкими подписями, по канве дизайна. Светлая и тёмная переключаются тем же рядом выше.")
                             .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
                     }

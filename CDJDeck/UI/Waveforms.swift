@@ -7,7 +7,7 @@ extension Theme {
                   low: bandLow, mid: bandMid, high: bandHigh,
                   accent: orange, grid: cyan, loop: lime,
                   cue: yellow, cueColors: cueColors, labelInk: ink,
-                  numberFont: .mono(9), labelFont: .ui(11),
+                  numberFont: .latin(dotted ? 11 : 9), labelFont: .latin(11),
                   dotted: dotted, playhead: playhead)
     }
 }

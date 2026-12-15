@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Палитра. Две семьи: «CDJ» (макет v2) и «Nothing» — чёрно-белая с красным
 /// акцентом, по канве пользователя. Акценты — часть темы, а не константы:
@@ -38,6 +39,8 @@ struct Theme {
     var bandHigh = Color(hex: 0x6ED8F0)
     /// Разрядка подписей: в Nothing она широкая, как в макете.
     var tracking: CGFloat = 1.2
+    /// Крупные числа: в Nothing точечный Doto, в теме CDJ — обычный моно.
+    var dotDigits = false
     /// Точечная графика (Nothing): волна столбиками из точек, ручки из точек.
     var dotted = false
     /// Навигация сверху строкой, как в макете, вместо колонки слева.
@@ -75,7 +78,7 @@ struct Theme {
         red: Color(hex: 0xD71921), ink: Color(hex: 0xFFFFFF), alertInk: Color(hex: 0xFFFFFF),
         cueColors: Array(repeating: Color(hex: 0x000000), count: 8), cueWhiteText: [],
         bandLow: Color(hex: 0x000000), bandMid: Color(hex: 0x555555), bandHigh: Color(hex: 0x999999),
-        tracking: 1.6, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
+        tracking: 1.6, dotDigits: true, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
         lineWidth: 1, padRadius: 8, pillRadius: 999)
 
     /// Nothing, тёмная: чёрное поле, белые заливки, красный только акцентом.
@@ -90,7 +93,7 @@ struct Theme {
         red: Color(hex: 0xD71921), ink: Color(hex: 0x000000), alertInk: Color(hex: 0xFFFFFF),
         cueColors: Array(repeating: Color(hex: 0xFFFFFF), count: 8), cueWhiteText: [],
         bandLow: Color(hex: 0xFFFFFF), bandMid: Color(hex: 0xAAAAAA), bandHigh: Color(hex: 0x666666),
-        tracking: 1.6, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
+        tracking: 1.6, dotDigits: true, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
         lineWidth: 1, padRadius: 8, pillRadius: 999)
 
     /// Выбор темы: семья плюс светлая или тёмная.
@@ -126,12 +129,29 @@ extension EnvironmentValues {
 }
 
 extension Font {
-    /// The design uses Space Grotesk and JetBrains Mono; system fonts stand in.
+    /// Текст интерфейса русский, а в шрифтах макета — Doto, Space Grotesk,
+    /// Space Mono — кириллицы нет (проверено по таблицам символов). Поэтому
+    /// текстом остаётся системный шрифт, а шрифты макета стоят там, где
+    /// строка заведомо из цифр и латиницы: числа и подписи на волне.
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
         .system(size: size, weight: weight)
     }
     static func mono(_ size: CGFloat) -> Font {
         .system(size: size, weight: .bold, design: .monospaced)
+    }
+    /// Space Mono: только для латиницы и цифр.
+    static func latin(_ size: CGFloat) -> Font {
+        .custom("SpaceMono-Bold", fixedSize: size)
+    }
+    /// Doto: точечные цифры из макета.
+    static func dots(_ size: CGFloat) -> Font {
+        .custom("Doto-ExtraBold", fixedSize: size)
+    }
+
+    /// Загрузились ли свои шрифты: видно в настройках, раз консоли нет.
+    static var ownFaces: Bool {
+        UIFont(name: "Doto-ExtraBold", size: 12) != nil
+            && UIFont(name: "SpaceMono-Bold", size: 12) != nil
     }
 }
 
@@ -144,6 +164,13 @@ struct Card: ViewModifier {
         content
             .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? t.panel))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(t.line, lineWidth: t.lineWidth))
+    }
+}
+
+extension Theme {
+    /// Шрифт крупных чисел: BPM, время, марка в шапке.
+    func digits(_ size: CGFloat) -> Font {
+        dotDigits ? .dots(size) : .mono(size)
     }
 }
 

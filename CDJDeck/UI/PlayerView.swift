@@ -51,7 +51,7 @@ struct TopRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(text: "BPM", trailing: model.beatText)
                 Spacer(minLength: 0)
-                Text(model.playedBPMText).font(.mono(26)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(model.playedBPMText).font(t.digits(26)).lineLimit(1).minimumScaleFactor(0.6)
                 Text(model.bpm > 0 ? String(format: "ориг %.2f", model.bpm) : "нет сетки")
                     .font(.ui(10, .medium)).foregroundColor(t.dim)
             }
@@ -64,7 +64,7 @@ struct TopRow: View {
                 SectionTitle(text: "TEMPO", trailing: model.tempoRange == 100 ? "WIDE" : "±\(model.tempoRange)")
                 Spacer(minLength: 0)
                 Text(String(format: "%+.2f%%", model.tempoPercent))
-                    .font(.mono(26)).lineLimit(1).minimumScaleFactor(0.6)
+                    .font(t.digits(26)).lineLimit(1).minimumScaleFactor(0.6)
                 Text(model.masterTempo ? "MASTER TEMPO" : "высота плывёт")
                     .font(.ui(10, .medium))
                     .foregroundColor(model.masterTempo ? t.green : t.dim)
@@ -94,7 +94,7 @@ struct TopRow: View {
                 }
                 Spacer(minLength: 0)
                 Text(model.showRemain ? model.remainText : model.elapsedText)
-                    .font(.mono(30)).foregroundColor(model.showRemain ? t.remain : t.text)
+                    .font(t.digits(30)).foregroundColor(model.showRemain ? t.remain : t.text)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -309,7 +309,7 @@ struct TempoPanel: View {
     var body: some View {
         VStack(spacing: 6) {
             SectionTitle(text: "ТЕМПО", trailing: model.bpm > 0 ? nil : "нет сетки")
-            Text(String(format: "%+.2f%%", model.tempoPercent)).font(.mono(22)).lineLimit(1)
+            Text(String(format: "%+.2f%%", model.tempoPercent)).font(t.digits(22)).lineLimit(1)
             GeometryReader { geo in
                 let x = geo.size.width * CGFloat(model.tempoRaw)
                 ZStack(alignment: .leading) {
