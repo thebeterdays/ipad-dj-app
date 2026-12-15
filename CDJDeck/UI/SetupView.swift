@@ -45,17 +45,23 @@ struct SetupView: View {
                     group("ВИД") {
                         SegmentRow(options: [(0, "АВТО"), (1, "СВЕТЛАЯ"), (2, "ТЁМНАЯ")],
                                    selected: settings.theme, height: 36) { settings.theme = $0 }
+                        SegmentRow(options: [(0, "ОФОРМЛЕНИЕ CDJ"), (1, "NOTHING")],
+                                   selected: settings.themeStyle, color: t.orange, height: 36) {
+                            settings.themeStyle = $0
+                        }
+                        Text("NOTHING — чёрно-белое оформление с красным акцентом и широкими подписями, по канве дизайна. Светлая и тёмная переключаются тем же рядом выше.")
+                            .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
                     }
 
                     group("ВОЛНА") {
                         SegmentRow(options: [(0, "ПРОЩЕ"), (1, "СРЕДНЕ"), (2, "ПОДРОБНО")],
-                                   selected: settings.waveDetail, color: Theme.cyan, height: 36) {
+                                   selected: settings.waveDetail, color: t.cyan, height: 36) {
                             settings.waveDetail = $0
                         }
                         Text("«Проще» — шире столбики и меньше работы на кадр: волна едет ровнее. «Подробно» показывает отдельные удары, но плотнее.")
                             .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
                         SegmentRow(options: [(4, "КВАДРАТ = 4 ТАКТА"), (8, "8 ТАКТОВ")],
-                                   selected: settings.squareBars, color: Theme.lime, height: 36) {
+                                   selected: settings.squareBars, color: t.lime, height: 36) {
                             settings.squareBars = $0
                         }
                         Text("Под волной полоса битов: точка — четверть, квадратик — такт, большой квадрат с номером — начало квадрата. Чётные квадраты подсвечены фоном.")
@@ -64,15 +70,15 @@ struct SetupView: View {
 
                     group("ДЖОГ") {
                         SegmentRow(options: [(0, "VINYL: касание скретчит"), (1, "CDJ: только подталкивание")],
-                                   selected: settings.jogMode, color: Theme.cyan, height: 36) {
+                                   selected: settings.jogMode, color: t.cyan, height: 36) {
                             settings.jogMode = $0
                         }
                         SettingToggle(title: "Инвертировать касание",
                                       hint: "Нужно только если индикатор «КАСАНИЕ С CDJ» горит, когда руки на блине нет. По записи с вашего CDJ сенсор обычный, так что по умолчанию выключено: с включённым дека не поедет.",
                                       value: $settings.touchInverted)
                         HStack(spacing: 8) {
-                            indicator("КАСАНИЕ С CDJ", on: model.touchReported, color: Theme.purple)
-                            indicator("СКРЕТЧ В ДЕКЕ", on: model.touched, color: Theme.orange)
+                            indicator("КАСАНИЕ С CDJ", on: model.touchReported, color: t.purple)
+                            indicator("СКРЕТЧ В ДЕКЕ", on: model.touched, color: t.orange)
                         }
                         HStack(spacing: 6) {
                             Text("РАЗГОН И ТОРМОЖЕНИЕ БЛИНА").font(.ui(10)).tracking(0.5)
@@ -114,6 +120,20 @@ struct SetupView: View {
                     }
 
                     group("ЗВУК") {
+                        HStack {
+                            Text("Выход").font(.ui(13)).foregroundColor(t.dim)
+                            Spacer()
+                            Text(model.audioRoute).font(.mono(12)).lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        if !model.audioNote.isEmpty {
+                            Text("Звук пересобран: \(model.audioNote)")
+                                .font(.ui(11)).foregroundColor(t.dim)
+                        }
+                        PadButton(title: "ПЕРЕЗАПУСТИТЬ ЗВУК", height: 40) {
+                            model.restartAudio("вручную")
+                        }
+                        Text("Приложение само пересобирает звук, когда меняется выход: наушники в разъёме меняют и выход, и частоту. Кнопка — на случай, если звук всё равно пропал.")
+                            .font(.ui(11)).foregroundColor(t.dim).fixedSize(horizontal: false, vertical: true)
                         SettingSlider(title: "Буфер звука",
                                       hint: "Меньше буфер — быстрее реакция на джог, но выше шанс щелчков. Применяется при следующем запуске приложения.",
                                       range: 2...12, step: 1,

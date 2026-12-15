@@ -6,6 +6,8 @@ final class Settings: ObservableObject {
     private let store = UserDefaults.standard
 
     @Published var theme: Int { didSet { store.set(theme, forKey: "theme") } }
+    /// Семья оформления: 0 — CDJ, 1 — Nothing.
+    @Published var themeStyle: Int { didSet { store.set(themeStyle, forKey: "themeStyle") } }
     @Published var waveDetail: Int { didSet { store.set(waveDetail, forKey: "waveDetail") } }
     @Published var squareBars: Int { didSet { store.set(squareBars, forKey: "squareBars") } }
     @Published var jogMode: Int { didSet { store.set(jogMode, forKey: "jogMode") } }
@@ -24,6 +26,7 @@ final class Settings: ObservableObject {
 
     init() {
         theme = store.object(forKey: "theme") as? Int ?? 0
+        themeStyle = store.object(forKey: "themeStyle") as? Int ?? 0
         waveDetail = store.object(forKey: "waveDetail") as? Int ?? 0
         squareBars = store.object(forKey: "squareBars") as? Int ?? 4
         jogMode = store.object(forKey: "jogMode") as? Int ?? 0

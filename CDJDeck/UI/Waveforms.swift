@@ -4,9 +4,9 @@ extension Theme {
     /// Палитра и шрифты для отрисовки волн (`WaveDraw.swift`).
     var waveStyle: WaveStyle {
         WaveStyle(bg: waveBg, dim: waveDim, ink: waveInk,
-                  low: Theme.bandLow, mid: Theme.bandMid, high: Theme.bandHigh,
-                  accent: Theme.orange, grid: Theme.cyan, loop: Theme.lime,
-                  cue: Theme.yellow, cueColors: Theme.cueColors, labelInk: Theme.ink,
+                  low: bandLow, mid: bandMid, high: bandHigh,
+                  accent: orange, grid: cyan, loop: lime,
+                  cue: yellow, cueColors: cueColors, labelInk: ink,
                   numberFont: .mono(9), labelFont: .ui(11))
     }
 }

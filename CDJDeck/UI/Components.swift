@@ -6,7 +6,8 @@ struct PadButton: View {
     let title: String
     var subtitle: String?
     var on = false
-    var onColor = Theme.lime
+    var onColor: Color?
+    private var fill: Color { onColor ?? t.lime }
     var enabled = true
     var height: CGFloat = 48
     let action: () -> Void
@@ -23,8 +24,8 @@ struct PadButton: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .foregroundColor(on ? Theme.ink : t.text)
-            .card(radius: 12, fill: on ? onColor : t.inset)
+            .foregroundColor(on ? t.ink : t.text)
+            .card(radius: 12, fill: on ? fill : t.inset)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -37,7 +38,8 @@ struct HoldPad: View {
     @Environment(\.theme) var t
     let title: String
     var subtitle: String?
-    var color = Theme.orange
+    var color: Color?
+    private var tint: Color { color ?? t.orange }
     var height: CGFloat = 48
     let changed: (Bool) -> Void
 
@@ -51,7 +53,7 @@ struct HoldPad: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-        .foregroundColor(down ? Theme.ink : t.text)
+        .foregroundColor(down ? t.ink : t.text)
         .card(radius: 12, fill: down ? color : t.inset)
         .contentShape(Rectangle())
         .gesture(
@@ -78,7 +80,8 @@ struct Knob: View {
     var range: ClosedRange<Double> = 0...1
     /// Where the dot sits when nothing is set.
     var neutral: Double = 0
-    var color = Theme.orange
+    var color: Color?
+    private var tint: Color { color ?? t.orange }
     var size: CGFloat = 86
     var caption: String?
     let changed: (Double) -> Void
@@ -105,12 +108,12 @@ struct Knob: View {
                 Circle()
                     .trim(from: min(0.15 + 0.7 * neutralFraction, 0.15 + 0.7 * fraction),
                           to: max(0.15 + 0.7 * neutralFraction, 0.15 + 0.7 * fraction))
-                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(90))
                     .padding(6)
                 // Pointer.
                 Capsule()
-                    .fill(color)
+                    .fill(tint)
                     .frame(width: 3, height: size * 0.3)
                     .offset(y: -size * 0.17)
                     .rotationEffect(.degrees(-126 + 252 * fraction))
@@ -150,7 +153,8 @@ struct FaderV: View {
     let value: Double
     var range: ClosedRange<Double> = 0...2
     var neutral: Double = 1
-    var color = Theme.cyan
+    var color: Color?
+    private var tint: Color { color ?? t.cyan }
     var caption: String?
     let changed: (Double) -> Void
 
@@ -167,7 +171,7 @@ struct FaderV: View {
                     RoundedRectangle(cornerRadius: 8).fill(t.inset)
                     RoundedRectangle(cornerRadius: 8).stroke(t.line, lineWidth: 1.5)
                     Rectangle()
-                        .fill(color.opacity(0.75))
+                        .fill(tint.opacity(0.75))
                         .frame(height: abs(y - neutralY))
                         .offset(y: min(y, neutralY))
                     Rectangle().fill(t.dim.opacity(0.5)).frame(height: 1).offset(y: neutralY)
@@ -210,7 +214,7 @@ struct LevelMeter: View {
             ZStack(alignment: vertical ? .bottom : .leading) {
                 RoundedRectangle(cornerRadius: 4).fill(t.inset)
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(LinearGradient(colors: [Theme.green, Theme.yellow, Theme.red],
+                    .fill(LinearGradient(colors: [t.green, t.yellow, t.red],
                                          startPoint: vertical ? .bottom : .leading,
                                          endPoint: vertical ? .top : .trailing))
                     .frame(width: vertical ? nil : geo.size.width * filled,
@@ -229,7 +233,7 @@ struct SectionTitle: View {
 
     var body: some View {
         HStack {
-            Text(text).font(.ui(11)).tracking(1.2).foregroundColor(t.dim)
+            Text(text).font(.ui(11)).tracking(t.tracking).foregroundColor(t.dim)
             Spacer()
             if let trailing {
                 Text(trailing).font(.mono(11)).foregroundColor(t.accentText)
@@ -243,7 +247,8 @@ struct SegmentRow<Value: Hashable>: View {
     @Environment(\.theme) var t
     let options: [(value: Value, label: String)]
     let selected: Value
-    var color = Theme.orange
+    var color: Color?
+    private var tint: Color { color ?? t.orange }
     var height: CGFloat = 38
     let changed: (Value) -> Void
 
@@ -256,9 +261,9 @@ struct SegmentRow<Value: Hashable>: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, minHeight: height)
-                        .foregroundColor(option.value == selected ? Theme.ink : t.text)
+                        .foregroundColor(option.value == selected ? t.ink : t.text)
                         .background(RoundedRectangle(cornerRadius: 10)
-                            .fill(option.value == selected ? color : Color.clear))
+                            .fill(option.value == selected ? tint : Color.clear))
                 }
                 .buttonStyle(.plain)
             }
@@ -285,7 +290,7 @@ struct SettingToggle: View {
                 }
             }
             Spacer(minLength: 8)
-            Toggle("", isOn: $value).labelsHidden().tint(Theme.orange)
+            Toggle("", isOn: $value).labelsHidden().tint(t.orange)
         }
         .padding(.vertical, 4)
     }
@@ -309,9 +314,9 @@ struct SettingSlider: View {
                 Text(format(value)).font(.mono(13)).foregroundColor(t.accentText)
             }
             if step > 0 {
-                Slider(value: $value, in: range, step: step).tint(Theme.orange)
+                Slider(value: $value, in: range, step: step).tint(t.orange)
             } else {
-                Slider(value: $value, in: range).tint(Theme.orange)
+                Slider(value: $value, in: range).tint(t.orange)
             }
             if let hint {
                 Text(hint).font(.ui(11, .medium)).foregroundColor(t.dim)
@@ -331,7 +336,8 @@ struct TouchStrip: View {
     var range: ClosedRange<Double> = 0...1
     var bipolar = false
     var active = false
-    var color = Theme.orange
+    var color: Color?
+    private var tint: Color { color ?? t.orange }
     var height: CGFloat = 48
     var caption: String?
     let changed: (Double) -> Void
@@ -350,7 +356,7 @@ struct TouchStrip: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 12).fill(t.inset)
                 Rectangle()
-                    .fill(color.opacity(active ? 0.32 : 0.16))
+                    .fill(tint.opacity(active ? 0.32 : 0.16))
                     .frame(width: max(0, fillTo - fillFrom))
                     .offset(x: fillFrom)
                 if bipolar {
@@ -359,7 +365,7 @@ struct TouchStrip: View {
                         .offset(x: w / 2 - 0.75)
                 }
                 RoundedRectangle(cornerRadius: 7)
-                    .fill(active ? color : t.dim)
+                    .fill(active ? tint : t.dim)
                     .frame(width: pressed ? 14 : 10)
                     .offset(x: min(max(x - (pressed ? 7 : 5), 0), w - (pressed ? 14 : 10)))
                 HStack(spacing: 6) {
@@ -375,7 +381,7 @@ struct TouchStrip: View {
                 .frame(height: geo.size.height)
             }
             .overlay(RoundedRectangle(cornerRadius: 12)
-                .stroke(active ? color : t.line, lineWidth: pressed ? 2.5 : 1.5))
+                .stroke(active ? tint : t.line, lineWidth: pressed ? 2.5 : 1.5))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { move in
@@ -396,7 +402,8 @@ struct TouchStrip: View {
 struct LockButton: View {
     @Environment(\.theme) var t
     let on: Bool
-    var color = Theme.red
+    var color: Color?
+    private var tint: Color { color ?? t.red }
     var height: CGFloat = 34
     let action: () -> Void
 
@@ -405,7 +412,7 @@ struct LockButton: View {
             Image(systemName: on ? "lock.fill" : "lock.open")
                 .font(.system(size: 13, weight: .bold))
                 .frame(width: 40, height: height)
-                .foregroundColor(on ? Theme.ink : t.dim)
+                .foregroundColor(on ? t.ink : t.dim)
                 .card(radius: 10, fill: on ? color : t.inset)
         }
         .buttonStyle(.plain)

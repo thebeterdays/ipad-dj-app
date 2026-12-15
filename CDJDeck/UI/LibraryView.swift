@@ -90,8 +90,8 @@ struct LibraryView: View {
                                     .lineLimit(1)
                                     .padding(.horizontal, 12)
                                     .frame(height: 30)
-                                    .foregroundColor(playlist == i ? Theme.ink : t.text)
-                                    .card(radius: 9, fill: playlist == i ? Theme.cyan : t.inset)
+                                    .foregroundColor(playlist == i ? t.ink : t.text)
+                                    .card(radius: 9, fill: playlist == i ? t.cyan : t.inset)
                             }
                             .buttonStyle(.plain)
                         }
@@ -110,8 +110,8 @@ struct LibraryView: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
-                                .foregroundColor(library.openCrate?.id == crate.id ? Theme.ink : t.text)
-                                .card(radius: 9, fill: library.openCrate?.id == crate.id ? Theme.lime : t.inset)
+                                .foregroundColor(library.openCrate?.id == crate.id ? t.ink : t.text)
+                                .card(radius: 9, fill: library.openCrate?.id == crate.id ? t.lime : t.inset)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -231,7 +231,7 @@ struct LibraryView: View {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(Theme.red)
+                                .foregroundColor(t.red)
                             Text(problem)
                                 .font(.ui(12, .medium))
                                 .foregroundColor(t.text)
@@ -240,7 +240,7 @@ struct LibraryView: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .card(radius: 12, fill: Theme.red.opacity(0.12))
+                        .card(radius: 12, fill: t.red.opacity(0.12))
                         .padding(.bottom, 4)
                     }
                     ForEach(net.entries) { entry in
@@ -283,11 +283,11 @@ struct LibraryView: View {
             HStack(spacing: 10) {
                 Image(systemName: entry.isFolder ? "folder" : "arrow.down.circle")
                     .font(.system(size: 14))
-                    .foregroundColor(entry.isFolder ? t.dim : Theme.cyan)
+                    .foregroundColor(entry.isFolder ? t.dim : t.cyan)
                 Text(entry.name).font(.ui(14)).lineLimit(1)
                 Spacer(minLength: 0)
                 if net.downloading == entry.name {
-                    Text("качаю…").font(.mono(11)).foregroundColor(Theme.cyan)
+                    Text("качаю…").font(.mono(11)).foregroundColor(t.cyan)
                 } else if !entry.isFolder && net.isCached(entry) {
                     Text("на iPad").font(.mono(11)).foregroundColor(t.dim)
                 }
@@ -305,7 +305,7 @@ struct LibraryView: View {
             Text("Без доступа не видно музыку, которая уже лежит на iPad. Треки Apple Music по подписке всё равно не откроются: они закрыты DRM, звук из них прочитать нельзя.")
                 .font(.ui(12, .medium)).foregroundColor(t.dim)
                 .fixedSize(horizontal: false, vertical: true)
-            PadButton(title: "РАЗРЕШИТЬ", onColor: Theme.lime, height: 40) { library.requestAccess() }
+            PadButton(title: "РАЗРЕШИТЬ", onColor: t.lime, height: 40) { library.requestAccess() }
         }
         .padding(12)
         .card(radius: 14, fill: t.inset)
@@ -323,7 +323,7 @@ struct LibraryView: View {
             VStack(alignment: .trailing, spacing: 1) {
                 Text("\(tracks.count) треков").font(.mono(12)).foregroundColor(t.dim)
                 if library.protectedCount > 0 && source < 2 {
-                    Text("\(library.protectedCount) под DRM").font(.mono(11)).foregroundColor(Theme.red)
+                    Text("\(library.protectedCount) под DRM").font(.mono(11)).foregroundColor(t.red)
                 }
             }
         }
@@ -358,24 +358,24 @@ struct TrackRow: View {
                     if !track.artist.isEmpty || !track.album.isEmpty {
                         Text([track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.ui(11, .medium))
-                            .foregroundColor(selected ? Theme.ink.opacity(0.7) : t.dim)
+                            .foregroundColor(selected ? t.ink.opacity(0.7) : t.dim)
                             .lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
                 if !track.playable {
-                    Text("DRM").font(.mono(10)).foregroundColor(Theme.red)
+                    Text("DRM").font(.mono(10)).foregroundColor(t.red)
                 }
                 if track.duration > 0 {
                     Text(String(format: "%d:%02d", Int(track.duration) / 60, Int(track.duration) % 60))
                         .font(.mono(12))
-                        .foregroundColor(selected ? Theme.ink.opacity(0.8) : t.dim)
+                        .foregroundColor(selected ? t.ink.opacity(0.8) : t.dim)
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: 48)
-            .foregroundColor(selected ? Theme.ink : t.text)
-            .card(radius: 11, fill: selected ? Theme.cyan : t.inset)
+            .foregroundColor(selected ? t.ink : t.text)
+            .card(radius: 11, fill: selected ? t.cyan : t.inset)
             .opacity(track.playable ? 1 : 0.55)
         }
         .buttonStyle(.plain)

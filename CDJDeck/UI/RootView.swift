@@ -8,7 +8,7 @@ struct RootView: View {
     @Environment(\.colorScheme) var scheme
 
     var body: some View {
-        let theme = resolved == .dark ? Theme.dark : Theme.light
+        let theme = Theme.pick(style: settings.themeStyle, dark: resolved == .dark)
         HStack(spacing: 14) {
             Sidebar()
             ZStack {
@@ -66,9 +66,9 @@ struct Sidebar: View {
         VStack(spacing: 8) {
             Image(systemName: "waveform")
                 .font(.system(size: 22, weight: .bold))
-                .foregroundColor(Theme.ink)
+                .foregroundColor(t.ink)
                 .frame(width: 48, height: 48)
-                .card(radius: 14, fill: Theme.orange)
+                .card(radius: 14, fill: t.orange)
                 .padding(.bottom, 6)
             ForEach(Screen.allCases) { screen in
                 NavTile(icon: screen.icon, title: screen.title, on: model.screen == screen) {
@@ -79,7 +79,7 @@ struct Sidebar: View {
             LevelMeter(level: model.level, vertical: true)
                 .frame(width: 10, height: 90)
             Circle()
-                .fill(model.devices.isEmpty ? Color.gray : Theme.green)
+                .fill(model.devices.isEmpty ? Color.gray : t.green)
                 .frame(width: 10, height: 10)
                 .overlay(Circle().stroke(t.line, lineWidth: 1.5))
             Text("CDJ-850").font(.ui(11))
@@ -107,8 +107,8 @@ struct NavTile: View {
                 Text(title).font(.ui(10)).tracking(0.4).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 68, height: 62)
-            .foregroundColor(on ? Theme.ink : t.text)
-            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Theme.orange : Color.clear))
+            .foregroundColor(on ? t.ink : t.text)
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? t.orange : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? t.line : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
@@ -120,6 +120,7 @@ struct NavTile: View {
 /// Errors show up as a strip at the bottom and go away on tap.
 struct ErrorBar: View {
     @EnvironmentObject var model: DeckModel
+    @Environment(\.theme) var t
 
     var body: some View {
         if let error = model.error {
@@ -129,11 +130,11 @@ struct ErrorBar: View {
                 Spacer(minLength: 0)
                 Image(systemName: "xmark")
             }
-            .foregroundColor(Theme.ink)
+            .foregroundColor(t.alertInk)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: 620)
-            .card(radius: 14, fill: Theme.yellow)
+            .card(radius: 14, fill: t.yellow)
             .padding(.bottom, 10)
             .onTapGesture { model.error = nil }
             .transition(.move(edge: .bottom).combined(with: .opacity))

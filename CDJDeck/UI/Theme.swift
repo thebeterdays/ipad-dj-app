@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Colours of design v2 (canvas "CDJ-850 Companion", Player screens).
+/// Палитра. Две семьи: «CDJ» (макет v2) и «Nothing» — чёрно-белая с красным
+/// акцентом, по канве пользователя. Акценты — часть темы, а не константы:
+/// иначе в монохромной теме остались бы кислотные кнопки.
 struct Theme {
     let bg: Color
     let panel: Color
@@ -14,6 +16,29 @@ struct Theme {
     let waveInk: Color     // waveform ahead of the playhead
     let waveDim: Color     // waveform already played
 
+    // Акценты. По умолчанию — палитра CDJ; тема Nothing переопределяет их.
+    var orange = Color(hex: 0xFF5A1F)      // главное действие, PLAY
+    var blue = Color(hex: 0x2D5BFF)
+    var lime = Color(hex: 0xC6F135)        // включено: петля, эффект
+    var yellow = Color(hex: 0xFFC21A)      // метка cue
+    var cyan = Color(hex: 0x2EC4E6)        // сетка, служебное
+    var pink = Color(hex: 0xFF6FB5)
+    var green = Color(hex: 0x1FA64A)
+    var purple = Color(hex: 0x6D3FE0)
+    var graphite = Color(hex: 0x2B2B28)
+    var red = Color(hex: 0xE23B2E)         // ошибки, тормоз
+    var ink = Color(hex: 0x151515)         // текст на ярких заливках
+    var alertInk = Color(hex: 0x151515)    // текст на красной или жёлтой полосе
+    var cueColors: [Color] = [Color(hex: 0xFF5A1F), Color(hex: 0x2D5BFF), Color(hex: 0x2B2B28),
+                              Color(hex: 0xC6F135), Color(hex: 0xFFC21A), Color(hex: 0xFF6FB5),
+                              Color(hex: 0x2EC4E6), Color(hex: 0x6D3FE0)]
+    var cueWhiteText: Set<Int> = [1, 2, 7]
+    var bandLow = Color(hex: 0xFF7A33)
+    var bandMid = Color(hex: 0xC6F135)
+    var bandHigh = Color(hex: 0x6ED8F0)
+    /// Разрядка подписей: в Nothing она широкая, как в макете.
+    var tracking: CGFloat = 1.2
+
     static let light = Theme(
         bg: Color(hex: 0xEDEBE4), panel: Color(hex: 0xFAF9F5), inset: Color(hex: 0xFFFFFF),
         line: Color(hex: 0x151515), text: Color(hex: 0x151515), dim: Color(hex: 0x5A5A55),
@@ -26,26 +51,44 @@ struct Theme {
         accentText: Color(hex: 0xFF5A1F), remain: Color(hex: 0x2EC4E6),
         waveBg: Color(hex: 0x0C0C0A), waveInk: Color(hex: 0xF4F1E8), waveDim: Color(hex: 0x58564D))
 
-    // Accents, the same in both themes.
-    static let orange = Color(hex: 0xFF5A1F)
-    static let blue = Color(hex: 0x2D5BFF)
-    static let lime = Color(hex: 0xC6F135)
-    static let yellow = Color(hex: 0xFFC21A)
-    static let cyan = Color(hex: 0x2EC4E6)
-    static let pink = Color(hex: 0xFF6FB5)
-    static let green = Color(hex: 0x1FA64A)
-    static let purple = Color(hex: 0x6D3FE0)
-    static let graphite = Color(hex: 0x2B2B28)
-    static let red = Color(hex: 0xE23B2E)
-    static let ink = Color(hex: 0x151515)     // text on bright accents
 
-    static let cueColors: [Color] = [orange, blue, graphite, lime, yellow, pink, cyan, purple]
-    static let cueWhiteText: Set<Int> = [1, 2, 7]
+    /// Nothing, светлая: светлое поле, чёрные заливки, красный только акцентом.
+    static let nothingLight = Theme(
+        bg: Color(hex: 0xF5F5F5), panel: Color(hex: 0xFFFFFF), inset: Color(hex: 0xF5F5F5),
+        line: Color(hex: 0xE2E2E2), text: Color(hex: 0x1A1A1A), dim: Color(hex: 0x666666),
+        accentText: Color(hex: 0xB3141B), remain: Color(hex: 0x1A1A1A),
+        waveBg: Color(hex: 0xFFFFFF), waveInk: Color(hex: 0x000000), waveDim: Color(hex: 0xC8C8C8),
+        orange: Color(hex: 0x000000), blue: Color(hex: 0x000000), lime: Color(hex: 0x000000),
+        yellow: Color(hex: 0xD71921), cyan: Color(hex: 0x666666), pink: Color(hex: 0xD71921),
+        green: Color(hex: 0x2E7D40), purple: Color(hex: 0xD71921), graphite: Color(hex: 0x000000),
+        red: Color(hex: 0xD71921), ink: Color(hex: 0xFFFFFF), alertInk: Color(hex: 0xFFFFFF),
+        cueColors: Array(repeating: Color(hex: 0x000000), count: 8), cueWhiteText: [],
+        bandLow: Color(hex: 0x000000), bandMid: Color(hex: 0x555555), bandHigh: Color(hex: 0x999999),
+        tracking: 1.6)
 
-    // Waveform bands, read like Rekordbox: bass warm, highs cold.
-    static let bandLow = Color(hex: 0xFF7A33)
-    static let bandMid = Color(hex: 0xC6F135)
-    static let bandHigh = Color(hex: 0x6ED8F0)
+    /// Nothing, тёмная: чёрное поле, белые заливки, красный только акцентом.
+    static let nothingDark = Theme(
+        bg: Color(hex: 0x000000), panel: Color(hex: 0x111111), inset: Color(hex: 0x1A1A1A),
+        line: Color(hex: 0x2A2A2A), text: Color(hex: 0xE8E8E8), dim: Color(hex: 0x999999),
+        accentText: Color(hex: 0xFF4452), remain: Color(hex: 0xE8E8E8),
+        waveBg: Color(hex: 0x000000), waveInk: Color(hex: 0xFFFFFF), waveDim: Color(hex: 0x333333),
+        orange: Color(hex: 0xFFFFFF), blue: Color(hex: 0xFFFFFF), lime: Color(hex: 0xFFFFFF),
+        yellow: Color(hex: 0xD71921), cyan: Color(hex: 0x999999), pink: Color(hex: 0xD71921),
+        green: Color(hex: 0x4A9E5C), purple: Color(hex: 0xD71921), graphite: Color(hex: 0xFFFFFF),
+        red: Color(hex: 0xD71921), ink: Color(hex: 0x000000), alertInk: Color(hex: 0xFFFFFF),
+        cueColors: Array(repeating: Color(hex: 0xFFFFFF), count: 8), cueWhiteText: [],
+        bandLow: Color(hex: 0xFFFFFF), bandMid: Color(hex: 0xAAAAAA), bandHigh: Color(hex: 0x666666),
+        tracking: 1.6)
+
+    /// Выбор темы: семья плюс светлая или тёмная.
+    static func pick(style: Int, dark: Bool) -> Theme {
+        switch (style, dark) {
+        case (1, false): return .nothingLight
+        case (1, true): return .nothingDark
+        case (_, true): return .dark
+        default: return .light
+        }
+    }
 }
 
 extension Color {

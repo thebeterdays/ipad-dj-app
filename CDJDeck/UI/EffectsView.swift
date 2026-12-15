@@ -47,7 +47,7 @@ struct EffectsView: View {
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: 3), spacing: 6) {
                 ForEach(ColorFX.allCases) { kind in
                     PadButton(title: kind.name, on: model.colorKind == kind,
-                              onColor: Theme.lime, height: 40) {
+                              onColor: t.lime, height: 40) {
                         model.setColorKind(kind)
                     }
                 }
@@ -55,26 +55,26 @@ struct EffectsView: View {
             HStack(spacing: 5) {
                 TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
                            bipolar: true, active: abs(model.filter) > 0.03,
-                           color: Theme.pink, height: 44,
+                           color: t.pink, height: 44,
                            caption: abs(model.filter) < 0.03 ? "центр"
                             : String(format: "%+.0f", model.filter * 100)) {
                     model.setFilter($0)
                 } released: {
                     model.releaseFilter()
                 }
-                LockButton(on: model.filterLatched, color: Theme.pink, height: 44) {
+                LockButton(on: model.filterLatched, color: t.pink, height: 44) {
                     model.toggleFilterLatch()
                 }
             }
             SectionTitle(text: "ИЗОЛЯТОР", trailing: "двойной тап — сброс")
             HStack(spacing: 8) {
-                FaderV(title: "НИЗ", value: model.lowGain, color: Theme.bandLow,
+                FaderV(title: "НИЗ", value: model.lowGain, color: t.bandLow,
                        caption: gainText(model.lowGain)) { model.setBand(low: $0) }
-                FaderV(title: "СЕРЕДИНА", value: model.midGain, color: Theme.bandMid,
+                FaderV(title: "СЕРЕДИНА", value: model.midGain, color: t.bandMid,
                        caption: gainText(model.midGain)) { model.setBand(mid: $0) }
-                FaderV(title: "ВЕРХ", value: model.highGain, color: Theme.bandHigh,
+                FaderV(title: "ВЕРХ", value: model.highGain, color: t.bandHigh,
                        caption: gainText(model.highGain)) { model.setBand(high: $0) }
-                FaderV(title: "ГРОМКОСТЬ", value: model.trim, color: Theme.yellow,
+                FaderV(title: "ГРОМКОСТЬ", value: model.trim, color: t.yellow,
                        caption: gainText(model.trim)) { model.setBand(trim: $0) }
             }
             .frame(maxHeight: .infinity)
@@ -100,9 +100,9 @@ struct EffectsView: View {
                 Spacer(minLength: 0)
                 Text(model.fxOn ? "ИДЁТ" : "ВЫКЛ")
                     .font(.ui(12)).tracking(1)
-                    .foregroundColor(model.fxOn ? Theme.ink : t.dim)
+                    .foregroundColor(model.fxOn ? t.ink : t.dim)
                     .padding(.horizontal, 10).frame(height: 28)
-                    .background(Capsule().fill(model.fxOn ? Theme.orange : t.inset))
+                    .background(Capsule().fill(model.fxOn ? t.orange : t.inset))
             }
             .frame(height: 40)
 
@@ -119,19 +119,19 @@ struct EffectsView: View {
 
             HStack(spacing: 4) {
                 Knob(title: "ВРЕМЯ", value: beatsIndex, range: 0...Double(Self.beatSteps.count - 1),
-                     neutral: 4, color: Theme.blue, size: 76,
+                     neutral: 4, color: t.blue, size: 76,
                      caption: Self.beatLabel(model.fxBeats)) { value in
                     let i = Int(value.rounded())
                     model.setFXBeats(Self.beatSteps[min(max(i, 0), Self.beatSteps.count - 1)])
                 }
                 Knob(title: "ГЛУБИНА", value: model.fxDepth, range: 0...1, neutral: 0.5,
-                     color: Theme.blue, size: 76,
+                     color: t.blue, size: 76,
                      caption: percent(model.fxDepth)) { model.setFXDepth($0) }
                 Knob(title: "ФИЛЬТР", value: model.filter, range: -1...1, neutral: 0,
-                     color: Theme.pink, size: 76,
+                     color: t.pink, size: 76,
                      caption: filterText) { model.setFilter($0) }
                 Knob(title: "СУХОЙ / МОКРЫЙ", value: model.fxMix, range: 0...1, neutral: 0.9,
-                     color: Theme.orange, size: 76,
+                     color: t.orange, size: 76,
                      caption: percent(model.fxMix)) { model.setFXMix($0) }
             }
             .frame(height: 108)
@@ -140,7 +140,7 @@ struct EffectsView: View {
                 ForEach(Self.beatSteps, id: \.self) { beats in
                     PadButton(title: Self.beatLabel(beats),
                               on: abs(model.fxBeats - beats) < 0.001,
-                              onColor: Theme.lime, height: 44) {
+                              onColor: t.lime, height: 44) {
                         model.setFXBeats(beats)
                     }
                 }
@@ -149,13 +149,13 @@ struct EffectsView: View {
             HStack(spacing: 8) {
                 Text("ПОЛОСА").font(.ui(11)).tracking(1).foregroundColor(t.dim)
                 SegmentRow(options: FXBand.allCases.map { ($0, $0.name) },
-                           selected: model.fxBand, color: Theme.yellow, height: 44) {
+                           selected: model.fxBand, color: t.yellow, height: 44) {
                     model.setFXBand($0)
                 }
-                HoldPad(title: "ДЕРЖАТЬ", color: Theme.orange, height: 52) { model.setFXOn($0) }
+                HoldPad(title: "ДЕРЖАТЬ", color: t.orange, height: 52) { model.setFXOn($0) }
                     .frame(width: 110)
                 PadButton(title: model.fxLatched ? "СНЯТЬ ЗАМОК" : "ЗАМОК",
-                          on: model.fxLatched, onColor: Theme.red, height: 52) {
+                          on: model.fxLatched, onColor: t.red, height: 52) {
                     model.toggleFXLatch()
                 }
                 .frame(width: 140)
@@ -241,7 +241,7 @@ struct FXPad: View {
                            style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
 
                 // Ручка.
-                let color = on ? Theme.orange : theme.dim
+                let color = on ? t.orange : theme.dim
                 let halo = min(60, field.height * 0.18)
                 ctx.fill(Path(ellipseIn: CGRect(x: x - halo, y: y - halo, width: halo * 2, height: halo * 2)),
                          with: .color(color.opacity(0.2)))
@@ -298,15 +298,15 @@ struct EffectTile: View {
                 Text(kind.name).font(.ui(13)).lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.horizontal, 4)
                 if kind.isTransport {
-                    Circle().fill(on ? Theme.ink.opacity(0.5) : Theme.purple)
+                    Circle().fill(on ? t.ink.opacity(0.5) : t.purple)
                         .frame(width: 6, height: 6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .padding(6)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundColor(on ? Theme.ink : t.text)
-            .card(radius: 12, fill: on ? Theme.orange : t.inset)
+            .foregroundColor(on ? t.ink : t.text)
+            .card(radius: 12, fill: on ? t.orange : t.inset)
         }
         .buttonStyle(.plain)
     }

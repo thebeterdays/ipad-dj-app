@@ -64,7 +64,7 @@ struct TopRow: View {
                     .font(.mono(26)).lineLimit(1).minimumScaleFactor(0.6)
                 Text(model.masterTempo ? "MASTER TEMPO" : "высота плывёт")
                     .font(.ui(10, .medium))
-                    .foregroundColor(model.masterTempo ? Theme.green : t.dim)
+                    .foregroundColor(model.masterTempo ? t.green : t.dim)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(width: 150).frame(maxHeight: .infinity)
@@ -78,7 +78,7 @@ struct TopRow: View {
             }
             .foregroundColor(.white)
             .frame(width: 82).frame(maxHeight: .infinity)
-            .card(fill: model.touched ? Theme.purple : Theme.blue)
+            .card(fill: model.touched ? t.purple : t.blue)
 
             // Time.
             VStack(alignment: .trailing, spacing: 0) {
@@ -163,7 +163,7 @@ struct HotCueButton: View {
     var body: some View {
         let letter = String(Array("ABCDEFGH")[index])
         let frame = model.hotCues[index]
-        let whiteText = Theme.cueWhiteText.contains(index)
+        let whiteText = t.cueWhiteText.contains(index)
         Button { model.hotCue(index) } label: {
             HStack(spacing: 6) {
                 if frame == nil { Image(systemName: "plus").font(.system(size: 14, weight: .bold)) }
@@ -173,9 +173,9 @@ struct HotCueButton: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundColor(frame == nil ? t.dim : (whiteText ? .white : Theme.ink))
+            .foregroundColor(frame == nil ? t.dim : (whiteText ? .white : t.ink))
             .background(RoundedRectangle(cornerRadius: 14)
-                .fill(frame == nil ? Color.clear : Theme.cueColors[index]))
+                .fill(frame == nil ? Color.clear : t.cueColors[index]))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(
                 frame == nil ? t.dim.opacity(0.6) : t.line,
                 style: StrokeStyle(lineWidth: 1.5, dash: frame == nil ? [5, 4] : [])))
@@ -194,6 +194,7 @@ struct HotCueButton: View {
 // MARK: - Loop
 
 struct LoopPanel: View {
+    @Environment(\.theme) var t
     @EnvironmentObject var model: DeckModel
 
     private var lengthText: String {
@@ -223,7 +224,7 @@ struct LoopPanel: View {
                 ForEach([1.0, 2.0, 4.0, 8.0], id: \.self) { beats in
                     PadButton(title: "\(Int(beats))",
                               on: model.loopOn && model.loopBeats == beats,
-                              onColor: Theme.lime, height: 38) {
+                              onColor: t.lime, height: 38) {
                         model.setBeatLoop(beats)
                     }
                 }
@@ -237,10 +238,10 @@ struct LoopPanel: View {
                 PadButton(title: "4 ►", subtitle: "бита", height: 38) { model.jumpBeats(4) }
             }
             HStack(spacing: 5) {
-                PadButton(title: "SLIP", on: model.slip, onColor: Theme.purple, height: 38) {
+                PadButton(title: "SLIP", on: model.slip, onColor: t.purple, height: 38) {
                     model.setSlip(!model.slip)
                 }
-                PadButton(title: "QUANT", on: model.quantize, onColor: Theme.cyan, height: 38) {
+                PadButton(title: "QUANT", on: model.quantize, onColor: t.cyan, height: 38) {
                     model.setQuantize(!model.quantize)
                 }
             }
@@ -252,22 +253,23 @@ struct LoopPanel: View {
 // MARK: - Transport
 
 struct TransportPanel: View {
+    @Environment(\.theme) var t
     @EnvironmentObject var model: DeckModel
 
     var body: some View {
         VStack(spacing: 6) {
             SectionTitle(text: "ТРАНСПОРТ", trailing: model.reverse ? "REV" : nil)
             PadButton(title: model.playing ? "PAUSE" : "PLAY",
-                      on: model.playing, onColor: Theme.orange, height: 56) {
+                      on: model.playing, onColor: t.orange, height: 56) {
                 model.tap(.play)
             }
-            PadButton(title: "CUE", onColor: Theme.yellow, height: 48) { model.tap(.cue) }
+            PadButton(title: "CUE", onColor: t.yellow, height: 48) { model.tap(.cue) }
             HStack(spacing: 5) {
-                PadButton(title: "REV", on: model.reverse, onColor: Theme.orange, height: 38) {
+                PadButton(title: "REV", on: model.reverse, onColor: t.orange, height: 38) {
                     model.tap(.direction)
                 }
                 PadButton(title: model.jogVinyl ? "VINYL" : "CDJ",
-                          on: model.jogVinyl, onColor: Theme.cyan, height: 38) {
+                          on: model.jogVinyl, onColor: t.cyan, height: 38) {
                     model.tap(.jogMode)
                 }
             }
@@ -283,12 +285,13 @@ struct TransportPanel: View {
 
 /// SEARCH works while it is held, like on the unit.
 struct SearchPad: View {
+    @Environment(\.theme) var t
     @EnvironmentObject var model: DeckModel
     let title: String
     let button: CDJButton
 
     var body: some View {
-        HoldPad(title: title, color: Theme.blue, height: 38) { down in
+        HoldPad(title: title, color: t.blue, height: 38) { down in
             if down { model.core.search = button == .searchFwd ? 4 : -4 } else { model.core.search = 0 }
         }
     }
@@ -308,8 +311,8 @@ struct TempoPanel: View {
                 let x = geo.size.width * CGFloat(model.tempoRaw)
                 ZStack(alignment: .leading) {
                     t.inset
-                    Theme.orange.frame(width: max(0, x))
-                    Text("PITCH").font(.ui(12)).tracking(0.8).foregroundColor(Theme.ink)
+                    t.orange.frame(width: max(0, x))
+                    Text("PITCH").font(.ui(12)).tracking(0.8).foregroundColor(t.ink)
                         .padding(.leading, 10)
                     t.line.frame(width: 4).offset(x: max(0, x - 2))
                 }
@@ -323,7 +326,7 @@ struct TempoPanel: View {
             .frame(height: 36)
             SegmentRow(options: [(6, "±6"), (10, "±10"), (16, "±16"), (100, "WIDE")],
                        selected: model.tempoRange, height: 32) { model.setRange($0) }
-            PadButton(title: "MASTER TEMPO", on: model.masterTempo, onColor: Theme.green, height: 38) {
+            PadButton(title: "MASTER TEMPO", on: model.masterTempo, onColor: t.green, height: 38) {
                 model.settings.masterTempo.toggle()
             }
             PadButton(title: "ТАП BPM",
@@ -363,18 +366,18 @@ struct FXQuickPanel: View {
             HStack(spacing: 5) {
                 TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
                            bipolar: true, active: abs(model.filter) > 0.03,
-                           color: Theme.pink, height: 44, caption: filterText) {
+                           color: t.pink, height: 44, caption: filterText) {
                     model.setFilter($0)
                 } released: {
                     model.releaseFilter()
                 }
-                LockButton(on: model.filterLatched, color: Theme.pink, height: 44) {
+                LockButton(on: model.filterLatched, color: t.pink, height: 44) {
                     model.toggleFilterLatch()
                 }
             }
             HStack(spacing: 5) {
                 TouchStrip(title: "ДЕРЖАТЬ ЭФФЕКТ", value: model.fxDepth, active: model.fxOn,
-                           color: Theme.orange, height: 44,
+                           color: t.orange, height: 44,
                            caption: String(format: "%.0f%%", model.fxDepth * 100)) { value in
                     model.setFXDepth(value)
                     if !model.fxOn { model.setFXOn(true) }

@@ -38,7 +38,7 @@ struct FXPadOverlay: View {
                 HStack(spacing: 5) {
                     ForEach(FXKind.allCases) { kind in
                         PadButton(title: kind.name, on: model.fxKind == kind,
-                                  onColor: Theme.orange, height: 38) {
+                                  onColor: t.orange, height: 38) {
                             model.setFXKind(kind)
                         }
                     }
@@ -59,18 +59,18 @@ struct FXPadOverlay: View {
                 HStack(spacing: 6) {
                     TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
                                bipolar: true, active: abs(model.filter) > 0.03,
-                               color: Theme.pink, height: 52,
+                               color: t.pink, height: 52,
                                caption: abs(model.filter) < 0.03 ? "центр"
                                 : String(format: "%+.0f", model.filter * 100)) {
                         model.setFilter($0)
                     } released: {
                         model.releaseFilter()
                     }
-                    LockButton(on: model.filterLatched, color: Theme.pink, height: 52) {
+                    LockButton(on: model.filterLatched, color: t.pink, height: 52) {
                         model.toggleFilterLatch()
                     }
                     PadButton(title: model.fxLatched ? "ЗАМОК СНЯТЬ" : "ЗАМОК ЭФФЕКТА",
-                              on: model.fxLatched, onColor: Theme.red, height: 52) {
+                              on: model.fxLatched, onColor: t.red, height: 52) {
                         model.toggleFXLatch()
                     }
                     .frame(width: 170)

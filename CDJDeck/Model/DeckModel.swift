@@ -39,6 +39,10 @@ final class DeckModel: ObservableObject {
     @Published var trackArtist = ""
     @Published var trackFormat = "МУЗЫКА слева: выбрать трек"
     @Published var cover: UIImage?
+    /// Куда идёт звук и на какой частоте — видно в настройках.
+    @Published var audioRoute = "—"
+    /// Почему звук пересобирали в последний раз.
+    @Published var audioNote = ""
     @Published var peaks: [Float] = []
     @Published var lowPeaks: [Float] = []
     @Published var midPeaks: [Float] = []
@@ -126,6 +130,8 @@ final class DeckModel: ObservableObject {
     private var previewing = false
     private var started = false
     private var loadSerial = 0
+    private var watchers: [NSObjectProtocol] = []
+    private var reviveAt = Date.distantPast
     private var timer: Timer?
     private var current: TrackData?
     private var tapTimes: [Double] = []
@@ -176,17 +182,46 @@ final class DeckModel: ObservableObject {
         }
     }
 
+    deinit {
+        watchers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
     // MARK: Audio
 
     private func startAudio() {
+        configureSession()
+        buildGraph()
+        watchAudio()
+    }
+
+    private func configureSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback)
+            try session.setCategory(.playback, mode: .default)
             try session.setPreferredIOBufferDuration(settings.bufferMillis / 1000)
             try session.setActive(true)
         } catch {
             self.error = "Аудиосессия: \(error.localizedDescription)"
         }
+        audioRoute = session.currentRoute.outputs.first.map {
+            "\($0.portName) · \(Int(session.sampleRate)) Гц"
+        } ?? "выход не найден"
+    }
+
+    /// Собирает граф заново под текущий выход.
+    ///
+    /// Наушники в разъёме меняют и сам выход, и частоту дискретизации. Граф,
+    /// собранный под старую, после этого молчит — ровно поэтому приходилось
+    /// передёргивать разъём, чтобы звук появился. Теперь пересобираем сами, на
+    /// каждую смену выхода, перерыв и перезапуск звука системой.
+    private func buildGraph() {
+        if engine.isRunning { engine.stop() }
+        if let old = source {
+            engine.detach(old)
+            source = nil
+        }
+        if timePitch.engine != nil { engine.detach(timePitch) }
+
         let outRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
         guard outRate > 0, let format = AVAudioFormat(standardFormatWithSampleRate: outRate, channels: 2) else {
             error = "Нет аудиовыхода"
@@ -209,7 +244,55 @@ final class DeckModel: ObservableObject {
         timePitch.bypass = !settings.masterTempo
         engine.connect(node, to: timePitch, format: format)
         engine.connect(timePitch, to: engine.mainMixerNode, format: format)
-        do { try engine.start() } catch { self.error = "Звук не запустился: \(error.localizedDescription)" }
+        engine.prepare()
+        do {
+            try engine.start()
+            if error?.hasPrefix("Звук") == true || error?.hasPrefix("Нет аудио") == true { error = nil }
+        } catch {
+            self.error = "Звук не запустился: \(error.localizedDescription)"
+        }
+    }
+
+    /// Пересобрать звук, сохранив место в треке и то, играла ли дека.
+    func restartAudio(_ why: String) {
+        let wasPlaying = core.playing
+        core.playing = false
+        configureSession()
+        buildGraph()
+        core.playing = wasPlaying
+        audioNote = why
+        reviveAt = Date()
+    }
+
+    private func watchAudio() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+
+        watchers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                          object: engine, queue: .main) { [weak self] _ in
+            self?.restartAudio("движок перенастроился")
+        })
+        watchers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                          object: session, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            let reason = AVAudioSession.RouteChangeReason(rawValue: raw) ?? .unknown
+            switch reason {
+            case .newDeviceAvailable: self?.restartAudio("подключили выход")
+            case .oldDeviceUnavailable: self?.restartAudio("выход отключили")
+            case .override, .categoryChange, .routeConfigurationChange: self?.restartAudio("выход сменился")
+            default: self?.restartAudio("выход сменился")
+            }
+        })
+        watchers.append(center.addObserver(forName: AVAudioSession.interruptionNotification,
+                                          object: session, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
+            guard AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+            self?.restartAudio("после перерыва")
+        })
+        watchers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                          object: nil, queue: .main) { [weak self] _ in
+            self?.restartAudio("система перезапустила звук")
+        })
     }
 
     /// MASTER TEMPO: the pitch is pulled back by exactly what the tempo
@@ -709,6 +792,11 @@ final class DeckModel: ObservableObject {
     /// Publishes only what changed, so the screen redraws as little as it can.
     private func refresh() {
         let c = core
+        // Сторож: дека играет, а движок встал — поднимаем сами, не дожидаясь
+        // уведомления. Иначе тишина до передёргивания разъёма.
+        if c.playing && !engine.isRunning && Date().timeIntervalSince(reviveAt) > 1.5 {
+            restartAudio("движок остановился")
+        }
         update(\.tempoPercent, (c.tempo - 1) * 100)
         update(\.tempoRaw, Double(c.tempoValue) / 127)
         update(\.tempoRange, c.tempoRange)
