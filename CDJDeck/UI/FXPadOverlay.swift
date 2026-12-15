@@ -9,36 +9,39 @@ struct FXPadOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.55)
+            Color.black.opacity(0.6)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { model.fxPadOpen = false }
 
-            VStack(spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(model.fxKind.name).font(.ui(24))
-                    Text(model.fxKind.hint).font(.ui(12, .medium)).foregroundColor(t.dim)
+            VStack(spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label11(text: "большой пад")
+                        Text(model.fxKind.name.uppercased())
+                            .font(.ui(22, .medium)).foregroundColor(t.strong)
+                    }
+                    Text(model.fxKind.hint).font(.ui(12)).foregroundColor(t.dim)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
-                    Text(model.bpm > 0
-                         ? String(format: "%.1f BPM", model.bpm * model.core.tempo)
-                         : "темп на слух")
-                        .font(.mono(12)).foregroundColor(t.dim)
+                    Label11(text: model.bpm > 0
+                            ? String(format: "%.1f BPM", model.bpm * model.core.tempo)
+                            : "темп на слух")
                     Button { model.fxPadOpen = false } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .frame(width: 40, height: 36)
+                            .font(.system(size: 13, weight: .bold))
+                            .frame(width: 44, height: 44)
                             .foregroundColor(t.text)
-                            .card(radius: 10, fill: t.inset)
+                            .overlay(Circle().stroke(t.edge, lineWidth: 1))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                 }
-                .frame(height: 36)
+                .frame(height: 48)
 
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     ForEach(FXKind.allCases) { kind in
-                        PadButton(title: kind.name, on: model.fxKind == kind,
-                                  onColor: t.orange, height: 38) {
+                        PadButton(title: kind.name, on: model.fxKind == kind, height: 38) {
                             model.setFXKind(kind)
                         }
                     }
@@ -56,30 +59,27 @@ struct FXPadOverlay: View {
                       })
                 .frame(maxHeight: .infinity)
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
                                bipolar: true, active: abs(model.filter) > 0.03,
-                               color: t.pink, height: 52,
+                               height: 48,
                                caption: abs(model.filter) < 0.03 ? "центр"
                                 : String(format: "%+.0f", model.filter * 100)) {
                         model.setFilter($0)
                     } released: {
                         model.releaseFilter()
                     }
-                    LockButton(on: model.filterLatched, color: t.pink, height: 52) {
-                        model.toggleFilterLatch()
-                    }
-                    PadButton(title: model.fxLatched ? "ЗАМОК СНЯТЬ" : "ЗАМОК ЭФФЕКТА",
-                              on: model.fxLatched, onColor: t.red, height: 52) {
+                    LockButton(on: model.filterLatched, height: 48) { model.toggleFilterLatch() }
+                    PadButton(title: model.fxLatched ? "замок снять" : "замок эффекта",
+                              on: model.fxLatched, height: 48, tint: t.accent) {
                         model.toggleFXLatch()
                     }
-                    .frame(width: 170)
+                    .frame(width: 180)
                 }
-                .frame(height: 52)
+                .frame(height: 48)
             }
-            .padding(14)
-            .frame(width: 820, height: 580)
-            .card()
+            .frame(width: 840, height: 600)
+            .panel(18)
         }
     }
 }

@@ -1,154 +1,121 @@
 import SwiftUI
 
-/// The deck itself: track, waveform, cues and the transport.
+/// Дека: трек, волна, метки и транспорт. Высоты посчитаны под 1024×768:
+/// 768 − 40 отступы − 44 строка навигации − 16 зазор = 668 на экран.
 struct PlayerView: View {
-    @Environment(\.theme) var t
     @State private var zoom = 8.0
 
     var body: some View {
-        VStack(spacing: 12) {
-            TopRow().frame(height: 86)
-            // С навигацией сверху по высоте тесно: волне достаётся меньше,
-            // зато нижние панели не поджимаются.
-            WavePanel(zoom: $zoom).frame(height: t.topNav ? 248 : 286)
-            HotCueRow().frame(height: 54)
-            HStack(spacing: 12) {
-                LoopPanel()
-                TransportPanel()
-                TempoPanel()
+        VStack(spacing: 14) {
+            DeckHeader().frame(height: 82)
+            WavePanel(zoom: $zoom).frame(height: 244)
+            HotCueRow().frame(height: 52)
+            HStack(spacing: 14) {
+                LoopPanel().frame(width: 268)
+                TransportPanel().frame(width: 186)
+                TempoPanel().frame(width: 228)
                 FXQuickPanel()
             }
         }
     }
 }
 
-// MARK: - Top row
+// MARK: - Шапка деки
 
-struct TopRow: View {
+/// Слева название, справа числа: BPM, тональность и время. Числа разделены
+/// волосяной линией — как в макете, без отдельных карточек.
+struct DeckHeader: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.theme) var t
 
     var body: some View {
-        HStack(spacing: 12) {
-            // Track.
-            HStack(spacing: 12) {
-                Cover(track: nil, image: model.cover, side: 62, radius: 14,
-                      placeholder: model.loading ? "hourglass" : "waveform")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.trackTitle).font(.ui(20)).lineLimit(1)
-                    Text(model.trackArtist.isEmpty ? model.trackFormat
-                                                   : "\(model.trackArtist) · \(model.trackFormat)")
-                        .font(.ui(13, .medium)).foregroundColor(t.dim).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if model.loading { ProgressView() }
+        HStack(spacing: 0) {
+            Cover(track: nil, image: model.cover, side: 56, radius: 8,
+                  placeholder: model.loading ? "hourglass" : "waveform")
+                .padding(.trailing, 14)
+            VStack(alignment: .leading, spacing: 3) {
+                Label11(text: model.playing ? "сейчас играет" : "в деке")
+                Text(model.trackTitle)
+                    .font(.ui(26, .medium)).foregroundColor(t.strong)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(model.trackArtist.isEmpty ? model.trackFormat
+                                               : "\(model.trackArtist) · \(model.trackFormat)")
+                    .font(.ui(12)).foregroundColor(t.dim).lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .card()
-
-            // BPM.
-            VStack(alignment: .leading, spacing: 0) {
-                SectionTitle(text: "BPM", trailing: model.beatText)
-                Spacer(minLength: 0)
-                Text(model.playedBPMText).font(t.digits(26)).lineLimit(1).minimumScaleFactor(0.6)
-                Text(model.bpm > 0 ? String(format: "ориг %.2f", model.bpm) : "нет сетки")
-                    .font(.ui(10, .medium)).foregroundColor(t.dim)
+            Spacer(minLength: 12)
+            numberBlock(title: "bpm", value: model.playedBPMText, pitch: 3.8, width: 128,
+                        note: model.bpm > 0 ? String(format: "ориг %.2f", model.bpm) : "нет сетки")
+            divider
+            numberBlock(title: "такт", value: model.beatText, pitch: 2.8, width: 92,
+                        note: model.quantize ? "квантайз" : "свободно")
+            divider
+            Button { model.showRemain.toggle() } label: {
+                numberBlock(title: model.showRemain ? "осталось" : "прошло",
+                            value: model.showRemain ? model.remainText : model.elapsedText,
+                            pitch: 3.2, width: 150,
+                            note: model.showRemain ? model.elapsedText : model.remainText,
+                            accent: model.showRemain)
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(width: 118).frame(maxHeight: .infinity)
-            .card()
-
-            // Tempo.
-            VStack(alignment: .leading, spacing: 0) {
-                SectionTitle(text: "TEMPO", trailing: model.tempoRange == 100 ? "WIDE" : "±\(model.tempoRange)")
-                Spacer(minLength: 0)
-                Text(String(format: "%+.2f%%", model.tempoPercent))
-                    .font(t.digits(26)).lineLimit(1).minimumScaleFactor(0.6)
-                Text(model.masterTempo ? "MASTER TEMPO" : "высота плывёт")
-                    .font(.ui(10, .medium))
-                    .foregroundColor(model.masterTempo ? t.green : t.dim)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(width: 150).frame(maxHeight: .infinity)
-            .card()
-
-            // Jog.
-            VStack(spacing: 2) {
-                Text("JOG").font(.ui(10)).tracking(1)
-                Text(model.jogVinyl ? "VINYL" : "CDJ").font(.ui(18))
-                Text(model.touched ? "TOUCH" : (model.slip ? "SLIP" : " ")).font(.ui(11, .semibold))
-            }
-            .foregroundColor(.white)
-            .frame(width: 82).frame(maxHeight: .infinity)
-            .card(fill: model.touched ? t.purple : t.blue)
-
-            // Time.
-            VStack(alignment: .trailing, spacing: 0) {
-                HStack {
-                    Text(model.showRemain ? "REMAIN" : "ELAPSED")
-                        .font(.ui(11)).tracking(1.1).foregroundColor(t.dim)
-                    Spacer()
-                    Text(model.showRemain ? model.elapsedText : model.remainText)
-                        .font(.mono(11)).foregroundColor(t.dim)
-                }
-                Spacer(minLength: 0)
-                Text(model.showRemain ? model.remainText : model.elapsedText)
-                    .font(t.digits(30)).foregroundColor(model.showRemain ? t.remain : t.text)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(width: 196).frame(maxHeight: .infinity)
-            .card()
-            .onTapGesture { model.showRemain.toggle() }
+            .buttonStyle(.plain)
         }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .panel(16)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(t.line).frame(width: 1, height: 52).padding(.horizontal, 16)
+    }
+
+    private func numberBlock(title: String, value: String, pitch: CGFloat, width: CGFloat,
+                             note: String, accent: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label11(text: title)
+            DotNumber(text: value, pitch: pitch, color: accent ? t.accent : t.strong)
+            Text(note).font(.ui(10)).foregroundColor(t.dim).lineLimit(1)
+        }
+        .frame(width: width, alignment: .leading)
     }
 }
 
-// MARK: - Waveforms
+// MARK: - Волна
 
 struct WavePanel: View {
+    @EnvironmentObject var model: DeckModel
     @Environment(\.theme) var t
     @Binding var zoom: Double
 
     private let steps: [Double] = [2, 4, 8, 16, 32]
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Label11(text: "волна")
+                Spacer(minLength: 0)
+                Label11(text: "такт \(model.beatText)")
+                Pills(options: steps.map { ($0, "\(Int($0))с") }, selected: zoom,
+                      height: 26, minWidth: 40) { zoom = $0 }
+            }
             ZoomWave(seconds: zoom)
                 .frame(maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(t.line, lineWidth: 1.5))
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 4) {
-                        zoomButton("minus") {
-                            if let i = steps.firstIndex(of: zoom), i + 1 < steps.count { zoom = steps[i + 1] }
-                        }
-                        Text("\(Int(zoom)) с").font(.mono(10)).foregroundColor(t.dim)
-                        zoomButton("plus") {
-                            if let i = steps.firstIndex(of: zoom), i > 0 { zoom = steps[i - 1] }
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(t.line, lineWidth: 1))
+                .overlay {
+                    if model.totalFrames <= 0 {
+                        VStack(spacing: 8) {
+                            Label11(text: "трека нет")
+                            Text("Выберите трек на экране «Музыка»")
+                                .font(.ui(13)).foregroundColor(t.dim)
                         }
                     }
-                    .padding(6)
                 }
-            OverviewWave().frame(height: 54)
+            OverviewWave().frame(height: 46)
         }
-        .panel()
-    }
-
-    private func zoomButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .bold))
-                .frame(width: 22, height: 20)
-                .foregroundColor(t.text)
-                .card(radius: 6, fill: t.inset)
-        }
-        .buttonStyle(.plain)
+        .panel(14)
     }
 }
 
-// MARK: - Hot cues
+// MARK: - Хот-кью
 
 struct HotCueRow: View {
     var body: some View {
@@ -166,26 +133,28 @@ struct HotCueButton: View {
     var body: some View {
         let letter = String(Array("ABCDEFGH")[index])
         let frame = model.hotCues[index]
-        let whiteText = t.cueWhiteText.contains(index)
+        let set = frame != nil
         Button { model.hotCue(index) } label: {
-            HStack(spacing: 6) {
-                if frame == nil { Image(systemName: "plus").font(.system(size: 14, weight: .bold)) }
-                Text(letter).font(.ui(20))
+            VStack(spacing: 2) {
+                Text(letter)
+                    .font(Font.ownFaces ? .dots(18) : .ui(17, .bold))
+                    .foregroundColor(set ? t.onFill : t.text)
                 if let frame {
-                    Text(model.clock(frame / model.fileRate, tenths: false)).font(.mono(12))
+                    Text(model.clock(frame / model.fileRate, tenths: false))
+                        .font(.ui(10)).foregroundColor(t.onFill.opacity(0.7))
+                } else {
+                    Text("пусто").font(.ui(10)).foregroundColor(t.dim)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundColor(frame == nil ? t.dim : (whiteText ? .white : t.ink))
-            .background(RoundedRectangle(cornerRadius: 14)
-                .fill(frame == nil ? Color.clear : t.cueColors[index]))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(
-                frame == nil ? t.dim.opacity(0.6) : t.line,
-                style: StrokeStyle(lineWidth: 1.5, dash: frame == nil ? [5, 4] : [])))
+            .background(RoundedRectangle(cornerRadius: 8).fill(set ? t.strong : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .stroke(set ? Color.clear : t.edge, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .contextMenu {
-            if frame != nil {
+            if set {
                 Button(role: .destructive) { model.clearHotCue(index) } label: {
                     Text("Удалить метку \(letter)")
                 }
@@ -194,7 +163,7 @@ struct HotCueButton: View {
     }
 }
 
-// MARK: - Loop
+// MARK: - Луп
 
 struct LoopPanel: View {
     @Environment(\.theme) var t
@@ -208,13 +177,13 @@ struct LoopPanel: View {
         if model.loopOut > model.loopIn, model.loopIn >= 0 {
             return String(format: "%.2f с", (model.loopOut - model.loopIn) / model.fileRate)
         }
-        return "—"
+        return "нет"
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            SectionTitle(text: "ЛУП", trailing: lengthText)
-            HStack(spacing: 5) {
+        VStack(spacing: 8) {
+            SectionTitle(text: "луп", trailing: lengthText)
+            HStack(spacing: 6) {
                 PadButton(title: "IN", on: model.loopIn >= 0 && !model.loopOn, height: 38) {
                     model.tap(.loopIn)
                 }
@@ -223,190 +192,202 @@ struct LoopPanel: View {
                     model.tap(.reloop)
                 }
             }
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 ForEach([1.0, 2.0, 4.0, 8.0], id: \.self) { beats in
                     PadButton(title: "\(Int(beats))",
-                              on: model.loopOn && model.loopBeats == beats,
-                              onColor: t.lime, height: 38) {
+                              on: model.loopOn && model.loopBeats == beats, height: 38) {
                         model.setBeatLoop(beats)
                     }
                 }
             }
-            HStack(spacing: 5) {
-                PadButton(title: "÷2", height: 38) { model.scaleLoop(0.5) }
-                PadButton(title: "×2", height: 38) { model.scaleLoop(2) }
+            HStack(spacing: 6) {
+                PadButton(title: "/2", height: 38) { model.scaleLoop(0.5) }
+                PadButton(title: "x2", height: 38) { model.scaleLoop(2) }
+                PadButton(title: "<< 4", height: 38) { model.jumpBeats(-4) }
+                PadButton(title: "4 >>", height: 38) { model.jumpBeats(4) }
             }
-            HStack(spacing: 5) {
-                PadButton(title: "◄ 4", subtitle: "бита", height: 38) { model.jumpBeats(-4) }
-                PadButton(title: "4 ►", subtitle: "бита", height: 38) { model.jumpBeats(4) }
-            }
-            HStack(spacing: 5) {
-                PadButton(title: "SLIP", on: model.slip, onColor: t.purple, height: 38) {
+            HStack(spacing: 6) {
+                PadButton(title: "SLIP", on: model.slip, height: 38) {
                     model.setSlip(!model.slip)
                 }
-                PadButton(title: "QUANT", on: model.quantize, onColor: t.cyan, height: 38) {
+                PadButton(title: "QUANT", on: model.quantize, height: 38) {
                     model.setQuantize(!model.quantize)
                 }
             }
+            Spacer(minLength: 0)
         }
-        .panel()
+        .panel(14)
     }
 }
 
-// MARK: - Transport
+// MARK: - Транспорт
 
 struct TransportPanel: View {
     @Environment(\.theme) var t
     @EnvironmentObject var model: DeckModel
 
     var body: some View {
-        VStack(spacing: 6) {
-            SectionTitle(text: "ТРАНСПОРТ", trailing: model.reverse ? "REV" : nil)
-            PadButton(title: model.playing ? "PAUSE" : "PLAY",
-                      on: model.playing, onColor: t.orange, height: 56) {
+        VStack(spacing: 8) {
+            SectionTitle(text: "транспорт", trailing: model.reverse ? "реверс" : nil)
+            PadButton(title: model.playing ? "PAUSE" : "PLAY", on: model.playing, height: 52) {
                 model.tap(.play)
             }
-            PadButton(title: "CUE", onColor: t.yellow, height: 48) { model.tap(.cue) }
-            HStack(spacing: 5) {
-                PadButton(title: "REV", on: model.reverse, onColor: t.orange, height: 38) {
-                    model.tap(.direction)
-                }
-                PadButton(title: model.jogVinyl ? "VINYL" : "CDJ",
-                          on: model.jogVinyl, onColor: t.cyan, height: 38) {
-                    model.tap(.jogMode)
-                }
+            PadButton(title: "CUE", height: 42) { model.tap(.cue) }
+            HStack(spacing: 6) {
+                PadButton(title: "REV", on: model.reverse, height: 38) { model.tap(.direction) }
+                PadButton(title: model.jogVinyl ? "VINYL" : "CDJ", on: model.jogVinyl,
+                          height: 38) { model.tap(.jogMode) }
             }
-            HStack(spacing: 5) {
-                SearchPad(title: "◄◄", button: .searchBack)
-                SearchPad(title: "►►", button: .searchFwd)
+            HStack(spacing: 6) {
+                SearchPad(title: "<<", button: .searchBack)
+                SearchPad(title: ">>", button: .searchFwd)
+            }
+            HStack(spacing: 6) {
+                StateDot(on: model.touched, color: t.accent)
+                Label11(text: model.touched ? "джог под рукой"
+                                            : (model.slip ? "слип" : "джог свободен"))
+                Spacer(minLength: 0)
             }
             Spacer(minLength: 0)
         }
-        .panel()
+        .panel(14)
     }
 }
 
-/// SEARCH works while it is held, like on the unit.
+/// SEARCH работает, пока кнопку держат, — как на аппарате.
 struct SearchPad: View {
-    @Environment(\.theme) var t
     @EnvironmentObject var model: DeckModel
     let title: String
     let button: CDJButton
 
     var body: some View {
-        HoldPad(title: title, color: t.blue, height: 38) { down in
-            if down { model.core.search = button == .searchFwd ? 4 : -4 } else { model.core.search = 0 }
+        HoldPad(title: title, height: 38) { down in
+            model.core.search = down ? (button == .searchFwd ? 4 : -4) : 0
         }
     }
 }
 
-// MARK: - Tempo
+// MARK: - Темп
 
 struct TempoPanel: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.theme) var t
 
     var body: some View {
-        VStack(spacing: 6) {
-            SectionTitle(text: "ТЕМПО", trailing: model.bpm > 0 ? nil : "нет сетки")
-            Text(String(format: "%+.2f%%", model.tempoPercent)).font(t.digits(22)).lineLimit(1)
+        VStack(spacing: 8) {
+            SectionTitle(text: "темп",
+                         trailing: model.tempoRange == 100 ? "wide" : "±\(model.tempoRange)")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                DotNumber(text: String(format: "%+.2f%%", model.tempoPercent), pitch: 3.4)
+                Spacer(minLength: 0)
+            }
             GeometryReader { geo in
                 let x = geo.size.width * CGFloat(model.tempoRaw)
                 ZStack(alignment: .leading) {
-                    t.inset
-                    t.orange.frame(width: max(0, x))
-                    Text("PITCH").font(.ui(12)).tracking(0.8).foregroundColor(t.ink)
-                        .padding(.leading, 10)
-                    t.line.frame(width: 4).offset(x: max(0, x - 2))
+                    Capsule().fill(t.off)
+                    Capsule().fill(t.strong).frame(width: max(0, x))
+                    Capsule().fill(t.accent).frame(width: 4)
+                        .offset(x: max(0, min(x - 2, geo.size.width - 4)))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(t.line, lineWidth: 1.5))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                     model.setTempoRaw(Double(value.location.x / geo.size.width))
                 })
             }
-            .frame(height: 36)
-            SegmentRow(options: [(6, "±6"), (10, "±10"), (16, "±16"), (100, "WIDE")],
-                       selected: model.tempoRange, height: 32) { model.setRange($0) }
-            PadButton(title: "MASTER TEMPO", on: model.masterTempo, onColor: t.green, height: 38) {
+            .frame(height: 12)
+            HStack {
+                Spacer(minLength: 0)
+                Pills(options: [(6, "±6"), (10, "±10"), (16, "±16"), (100, "W")],
+                      selected: model.tempoRange, height: 32, minWidth: 30) { model.setRange($0) }
+                Spacer(minLength: 0)
+            }
+            PadButton(title: "MASTER TEMPO", on: model.masterTempo, height: 38) {
                 model.settings.masterTempo.toggle()
             }
             PadButton(title: "ТАП BPM",
                       subtitle: model.bpm > 0 ? nil : String(format: "%.0f", model.settings.fallbackBPM),
-                      height: 34) {
+                      height: 38) {
                 model.tapTempo()
             }
+            Spacer(minLength: 0)
         }
-        .panel()
+        .panel(14)
     }
 }
 
-// MARK: - Effect, short version
+// MARK: - Эффект, коротко
 
 struct FXQuickPanel: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.theme) var t
 
     var body: some View {
-        VStack(spacing: 6) {
-            SectionTitle(text: "ЭФФЕКТ", trailing: EffectsView.beatLabel(model.fxBeats))
-            HStack(spacing: 5) {
-                stepButton("chevron.left") { model.setFXKind(EffectsView.step(model.fxKind, -1)) }
-                Text(model.fxKind.name)
-                    .font(.ui(14)).lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(maxWidth: .infinity)
-                stepButton("chevron.right") { model.setFXKind(EffectsView.step(model.fxKind, 1)) }
-            }
-            HStack(spacing: 5) {
-                stepButton("chevron.left") { model.cycleColorKind(-1) }
-                Text(model.colorKind.name)
-                    .font(.ui(12)).foregroundColor(t.dim)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(maxWidth: .infinity)
-                stepButton("chevron.right") { model.cycleColorKind(1) }
-            }
-            HStack(spacing: 5) {
+        VStack(spacing: 8) {
+            SectionTitle(text: "эффект", trailing: EffectsView.beatLabel(model.fxBeats))
+            stepper(name: model.fxKind.name, big: true,
+                    back: { model.setFXKind(EffectsView.step(model.fxKind, -1)) },
+                    next: { model.setFXKind(EffectsView.step(model.fxKind, 1)) })
+            stepper(name: model.colorKind.name, big: false,
+                    back: { model.cycleColorKind(-1) },
+                    next: { model.cycleColorKind(1) })
+            HStack(spacing: 6) {
                 TouchStrip(title: model.colorKind.name, value: model.filter, range: -1...1,
                            bipolar: true, active: abs(model.filter) > 0.03,
-                           color: t.pink, height: 44, caption: filterText) {
+                           height: 42, caption: filterText) {
                     model.setFilter($0)
                 } released: {
                     model.releaseFilter()
                 }
-                LockButton(on: model.filterLatched, color: t.pink, height: 44) {
-                    model.toggleFilterLatch()
-                }
+                LockButton(on: model.filterLatched, height: 42) { model.toggleFilterLatch() }
             }
-            HStack(spacing: 5) {
-                TouchStrip(title: "ДЕРЖАТЬ ЭФФЕКТ", value: model.fxDepth, active: model.fxOn,
-                           color: t.orange, height: 44,
+            HStack(spacing: 6) {
+                TouchStrip(title: "держать эффект", value: model.fxDepth, active: model.fxOn,
+                           height: 42,
                            caption: String(format: "%.0f%%", model.fxDepth * 100)) { value in
                     model.setFXDepth(value)
                     if !model.fxOn { model.setFXOn(true) }
                 } released: {
                     model.releaseFX()
                 }
-                LockButton(on: model.fxLatched, height: 44) { model.toggleFXLatch() }
+                LockButton(on: model.fxLatched, height: 42) { model.toggleFXLatch() }
             }
-            LevelMeter(level: model.fxMeter).frame(height: 6)
-            PadButton(title: "БОЛЬШОЙ ПАД", height: 32) { model.fxPadOpen = true }
+            HStack(spacing: 10) {
+                Label11(text: "выход")
+                LevelMeter(level: model.fxMeter, segments: 20).frame(height: 8)
+            }
+            PadButton(title: "БОЛЬШОЙ ПАД", height: 38) { model.fxPadOpen = true }
+            Spacer(minLength: 0)
         }
-        .panel()
+        .panel(14)
     }
 
     private var filterText: String {
-        if abs(model.filter) < 0.03 { return "—" }
+        if abs(model.filter) < 0.03 { return "0" }
         return model.filter > 0 ? "+\(Int(model.filter * 100))" : "\(Int(model.filter * 100))"
     }
 
-    private func stepButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
+    private func stepper(name: String, big: Bool,
+                         back: @escaping () -> Void, next: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            stepButton("chevron.left", action: back)
+            Text(name.uppercased())
+                .font(.ui(big ? 13 : 11, big ? .bold : .regular))
+                .tracking(t.tracking * 0.6)
+                .foregroundColor(big ? t.strong : t.dim)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+            stepButton("chevron.right", action: next)
+        }
+    }
+
+    private func stepButton(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .frame(width: 30, height: 30)
                 .foregroundColor(t.text)
-                .card(radius: 8, fill: t.inset)
+                .overlay(Circle().stroke(t.edge, lineWidth: 1))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
     }

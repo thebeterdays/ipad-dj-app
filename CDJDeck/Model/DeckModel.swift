@@ -65,9 +65,9 @@ final class DeckModel: ObservableObject {
     // Playback, refreshed 30 times a second.
     @Published var positionFrames = 0.0
     @Published var elapsedText = "00:00.0"
-    @Published var remainText = "−00:00.0"
-    @Published var beatText = "—"
-    @Published var playedBPMText = "—"
+    @Published var remainText = "-00:00.0"
+    @Published var beatText = "--"
+    @Published var playedBPMText = "---"
     @Published var showRemain = true
     @Published var tempoPercent = 0.0
     @Published var tempoRaw = 0.5
@@ -829,7 +829,7 @@ final class DeckModel: ObservableObject {
         update(\.positionFrames, c.position)
         let elapsed = c.position / c.fileRate
         update(\.elapsedText, clock(elapsed))
-        update(\.remainText, "−" + clock(Double(c.frames) / c.fileRate - elapsed))
+        update(\.remainText, "-" + clock(Double(c.frames) / c.fileRate - elapsed))
         if c.bpm > 0 {
             update(\.playedBPMText, String(format: "%.2f", c.bpm * c.tempo))
             let beats = (c.position - c.firstBeat) / c.beatFrames
@@ -838,11 +838,11 @@ final class DeckModel: ObservableObject {
                 let perSquare = 4 * max(1, settings.squareBars)
                 update(\.beatText, "\(index / perSquare + 1).\(index % perSquare / 4 + 1).\(index % 4 + 1)")
             } else {
-                update(\.beatText, "—")
+                update(\.beatText, "--")
             }
         } else {
-            update(\.playedBPMText, "—")
-            update(\.beatText, "—")
+            update(\.playedBPMText, "---")
+            update(\.beatText, "--")
         }
     }
 

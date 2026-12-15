@@ -25,6 +25,12 @@ struct WaveStyle {
     var dotted = false
     /// Бегунок отдельным цветом: в Nothing он красный, а заливки чёрно-белые.
     var playhead: Color?
+    /// Где стоит бегунок: доля ширины слева. Треть — как на аппарате.
+    var head: CGFloat = 1.0 / 3
+    /// Номера тактов над волной.
+    var barNumbers = true
+    /// Разбирать волну по полосам, если анализ их дал.
+    var bands = true
 }
 
 struct ZoomInput {
@@ -77,11 +83,11 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
     let lane: CGFloat = 18                      // полоса битов снизу
     let waveH = size.height - lane
     let middle = waveH / 2
-    let head = size.width / 3
+    let head = size.width * min(max(s.head, 0.1), 0.9)
     let perPoint = w.rate * w.seconds / Double(size.width)
     let pos = w.position
     let bin = max(1, w.peakBin)
-    let colored = w.low.count == w.peaks.count
+    let colored = s.bands && w.low.count == w.peaks.count
         && w.mid.count == w.peaks.count
         && w.high.count == w.peaks.count
     let fromFrame = pos - Double(head) * perPoint
@@ -123,7 +129,7 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
                 }
                 squares.addRect(CGRect(x: cx - 1, y: 0, width: 2, height: waveH))
                 squareCells.addRect(CGRect(x: cx - 5, y: cellY - 5, width: 10, height: 10))
-                numbers.append((cx + 8, "\(squareIndex + 1)"))
+                if s.barNumbers { numbers.append((cx + 8, "\(squareIndex + 1)")) }
             } else if floorMod(index, 4) == 0 {
                 bars.addRect(CGRect(x: cx - 0.5, y: 0, width: 1, height: waveH))
                 if showBars {
@@ -272,7 +278,7 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
     let waveTop = top
     let waveH = size.height - top
     let middle = waveTop + waveH / 2
-    let head = size.width / 3
+    let head = size.width * min(max(s.head, 0.1), 0.9)
     let perPoint = w.rate * w.seconds / Double(size.width)
     let pos = w.position
     let bin = max(1, w.peakBin)
@@ -295,7 +301,7 @@ func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, 
             if floorMod(index, 4) == 0 {
                 bars.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))
                 if beatPx * 4 >= 40 {
-                    numbers.append((cx + 5, "\(index / 4 + 1)"))
+                    if s.barNumbers { numbers.append((cx + 5, "\(index / 4 + 1)")) }
                 }
             } else if beatPx >= 10 {
                 quarters.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))

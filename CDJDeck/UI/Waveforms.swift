@@ -2,22 +2,38 @@ import SwiftUI
 
 extension Theme {
     /// Палитра и шрифты для отрисовки волн (`WaveDraw.swift`).
+    /// Настройки накладываются поверх в `styled(by:)`.
     var waveStyle: WaveStyle {
-        WaveStyle(bg: waveBg, dim: waveDim, ink: waveInk,
-                  low: bandLow, mid: bandMid, high: bandHigh,
-                  accent: orange, grid: cyan, loop: lime,
-                  cue: yellow, cueColors: cueColors, labelInk: ink,
-                  numberFont: .latin(dotted ? 11 : 9), labelFont: .latin(11),
-                  dotted: dotted, playhead: playhead)
+        WaveStyle(bg: panel, dim: off, ink: strong,
+                  low: strong, mid: dim, high: edge,
+                  accent: strong, grid: edge, loop: strong,
+                  cue: accent, cueColors: Array(repeating: strong, count: 8),
+                  labelInk: onFill,
+                  numberFont: .latin(10), labelFont: .latin(10),
+                  dotted: true, playhead: accent)
+    }
+}
+
+extension WaveStyle {
+    /// Рисунок волны, позиция бегунка и номера тактов — из настроек.
+    func styled(by settings: Settings) -> WaveStyle {
+        var style = self
+        style.dotted = settings.waveStyle == 0
+        style.bands = settings.waveStyle == 2
+        style.head = CGFloat(settings.playheadAt)
+        style.barNumbers = settings.barNumbers
+        return style
     }
 }
 
 /// Ширина столбика волны: чем шире, тем меньше фигур на кадр.
 private func columnWidth(_ detail: Int) -> CGFloat {
+    // Точкам нужен шаг: тоньше 5.5 пикселей они сливаются в штрихи и
+    // волна перестаёт быть точечной — ровно это и било по макету.
     switch detail {
-    case 2: return 2.5
-    case 1: return 4
-    default: return 6
+    case 2: return 5.5
+    case 1: return 7
+    default: return 9
     }
 }
 
@@ -54,7 +70,7 @@ struct ZoomWave: View {
 
     var body: some View {
         let live = model.playing || model.touched || model.loading
-        let style = t.waveStyle
+        let style = t.waveStyle.styled(by: settings)
         let core = model.core
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !live)) { _ in
             Canvas { ctx, size in
@@ -73,6 +89,7 @@ struct ZoomWave: View {
 /// бегунок и затемнение сыгранного.
 struct OverviewWave: View {
     @EnvironmentObject var model: DeckModel
+    @EnvironmentObject var settings: Settings
     @Environment(\.theme) var t
 
     var body: some View {
@@ -82,14 +99,14 @@ struct OverviewWave: View {
                              input: OverviewInput(bars: model.overview,
                                                   low: model.overviewLow,
                                                   high: model.overviewHigh),
-                             style: t.waveStyle)
+                             style: t.waveStyle.styled(by: settings))
                     .equatable()
                 OverviewMarks(progress: model.totalFrames > 0
                                 ? model.positionFrames / model.totalFrames : 0,
                               total: model.totalFrames,
                               loopIn: model.loopIn, loopOut: model.loopOut,
                               cues: model.hotCues,
-                              style: t.waveStyle)
+                              style: t.waveStyle.styled(by: settings))
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
@@ -107,6 +124,7 @@ private struct OverviewBars: View, Equatable {
 
     static func == (a: OverviewBars, b: OverviewBars) -> Bool {
         a.token == b.token && a.style.ink == b.style.ink && a.style.bg == b.style.bg
+            && a.style.dotted == b.style.dotted && a.style.bands == b.style.bands
     }
 
     var body: some View {
