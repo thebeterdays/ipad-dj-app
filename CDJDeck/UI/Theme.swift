@@ -38,6 +38,17 @@ struct Theme {
     var bandHigh = Color(hex: 0x6ED8F0)
     /// Разрядка подписей: в Nothing она широкая, как в макете.
     var tracking: CGFloat = 1.2
+    /// Точечная графика (Nothing): волна столбиками из точек, ручки из точек.
+    var dotted = false
+    /// Навигация сверху строкой, как в макете, вместо колонки слева.
+    var topNav = false
+    /// Бегунок волны: в Nothing красный, отдельно от чёрно-белых заливок.
+    var playhead: Color?
+    /// Толщина обводки панелей: в макете Nothing это волосок.
+    var lineWidth: CGFloat = 1.5
+    /// Скругления: кнопка-плашка и сегментный переключатель.
+    var padRadius: CGFloat = 12
+    var pillRadius: CGFloat = 10
 
     static let light = Theme(
         bg: Color(hex: 0xEDEBE4), panel: Color(hex: 0xFAF9F5), inset: Color(hex: 0xFFFFFF),
@@ -64,7 +75,8 @@ struct Theme {
         red: Color(hex: 0xD71921), ink: Color(hex: 0xFFFFFF), alertInk: Color(hex: 0xFFFFFF),
         cueColors: Array(repeating: Color(hex: 0x000000), count: 8), cueWhiteText: [],
         bandLow: Color(hex: 0x000000), bandMid: Color(hex: 0x555555), bandHigh: Color(hex: 0x999999),
-        tracking: 1.6)
+        tracking: 1.6, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
+        lineWidth: 1, padRadius: 8, pillRadius: 999)
 
     /// Nothing, тёмная: чёрное поле, белые заливки, красный только акцентом.
     static let nothingDark = Theme(
@@ -78,7 +90,8 @@ struct Theme {
         red: Color(hex: 0xD71921), ink: Color(hex: 0x000000), alertInk: Color(hex: 0xFFFFFF),
         cueColors: Array(repeating: Color(hex: 0xFFFFFF), count: 8), cueWhiteText: [],
         bandLow: Color(hex: 0xFFFFFF), bandMid: Color(hex: 0xAAAAAA), bandHigh: Color(hex: 0x666666),
-        tracking: 1.6)
+        tracking: 1.6, dotted: true, topNav: true, playhead: Color(hex: 0xD71921),
+        lineWidth: 1, padRadius: 8, pillRadius: 999)
 
     /// Выбор темы: семья плюс светлая или тёмная.
     static func pick(style: Int, dark: Bool) -> Theme {
@@ -130,7 +143,7 @@ struct Card: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? t.panel))
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(t.line, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(t.line, lineWidth: t.lineWidth))
     }
 }
 

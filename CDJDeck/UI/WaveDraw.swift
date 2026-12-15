@@ -20,6 +20,11 @@ struct WaveStyle {
     var labelInk: Color
     var numberFont: Font
     var labelFont: Font
+    /// Волна точками и плоскими столбиками, скобки петли, номера тактов
+    /// сверху — как в макете Nothing. Обычная тема рисует залитый профиль.
+    var dotted = false
+    /// Бегунок отдельным цветом: в Nothing он красный, а заливки чёрно-белые.
+    var playhead: Color?
 }
 
 struct ZoomInput {
@@ -64,6 +69,10 @@ func floorMod(_ a: Int, _ b: Int) -> Int {
 func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ s: WaveStyle) {
     ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(s.bg))
     guard !w.peaks.isEmpty, w.rate > 0, size.width > 0, size.height > 0 else { return }
+    if s.dotted {
+        drawDottedWave(&ctx, size: size, w, s)
+        return
+    }
 
     let lane: CGFloat = 18                      // полоса битов снизу
     let waveH = size.height - lane
@@ -250,11 +259,205 @@ func drawZoomWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ 
     ctx.fill(arrow, with: .color(s.accent))
 }
 
+
+/// Волна по макету Nothing: плоские столбики из точек, сетка тактов с
+/// номерами сверху, скобки петли, квадратики хот-кью снизу, красный бегунок.
+///
+/// Столбики считаются по той же сетке, привязанной к данным, что и в обычной
+/// теме: иначе при движении колонка захватывала бы то больше, то меньше пиков
+/// и волна шла бы волнами на месте. Точки привязаны к центру столбика и к
+/// средней линии, поэтому едут вместе с волной, а не мерцают на месте.
+func drawDottedWave(_ ctx: inout GraphicsContext, size: CGSize, _ w: ZoomInput, _ s: WaveStyle) {
+    let top: CGFloat = 16                       // место под номера тактов
+    let waveTop = top
+    let waveH = size.height - top
+    let middle = waveTop + waveH / 2
+    let head = size.width / 3
+    let perPoint = w.rate * w.seconds / Double(size.width)
+    let pos = w.position
+    let bin = max(1, w.peakBin)
+    let fromFrame = pos - Double(head) * perPoint
+    let toFrame = pos + Double(size.width - head) * perPoint
+    let xOf: (Double) -> CGFloat = { head + CGFloat(($0 - pos) / perPoint) }
+
+    // Сетка тактов: тонкие линии, номера сверху.
+    var quarters = Path(), bars = Path()
+    var numbers: [(CGFloat, String)] = []
+    let beatPx = CGFloat(w.beatFrames / perPoint)
+    if w.beatFrames > 1 {
+        var index = Int(floor((fromFrame - w.firstBeat) / w.beatFrames))
+        while true {
+            let frame = w.firstBeat + Double(index) * w.beatFrames
+            if frame > toFrame { break }
+            defer { index += 1 }
+            guard frame >= 0 else { continue }
+            let cx = xOf(frame)
+            if floorMod(index, 4) == 0 {
+                bars.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))
+                if beatPx * 4 >= 40 {
+                    numbers.append((cx + 5, "\(index / 4 + 1)"))
+                }
+            } else if beatPx >= 10 {
+                quarters.addRect(CGRect(x: cx, y: waveTop, width: 1, height: waveH))
+            }
+        }
+    }
+    ctx.fill(quarters, with: .color(s.dim.opacity(0.5)))
+    ctx.fill(bars, with: .color(s.dim))
+    for (x, text) in numbers {
+        ctx.draw(Text(text).font(s.numberFont).foregroundColor(s.dim),
+                 at: CGPoint(x: x, y: top / 2), anchor: .leading)
+    }
+
+    // Столбики: сетка от данных, как в обычной теме.
+    let limit = waveH / 2 - 4
+    let step = max(1.5, w.columnWidth)
+    let binsPerColumn = max(1, Int((Double(step) * perPoint / Double(bin)).rounded()))
+    let framesPerColumn = Double(binsPerColumn * bin)
+    let colW = CGFloat(framesPerColumn / perPoint)
+    let startFrame = (fromFrame / framesPerColumn).rounded(.down) * framesPerColumn
+    // Точки имеют смысл от 5 px и шире; на мелких столбиках рисуем плашки.
+    let pitch = max(5, colW)
+    let dots = colW >= 5
+    let radius = min(2.4, max(1.2, colW / 2.8))
+
+    var played = Path(), ahead = Path()
+    var frame = startFrame
+    while true {
+        let x = xOf(frame)
+        if x > size.width + colW { break }
+        defer { frame += framesPerColumn }
+        guard x + colW >= 0 else { continue }
+        var total: Float = 0
+        if frame + framesPerColumn > 0 {
+            let b0 = max(0, Int(max(0, frame)) / bin)
+            let b1 = min(w.peaks.count, b0 + binsPerColumn)
+            if b1 > b0 {
+                for b in b0..<b1 { total = max(total, w.peaks[b]) }
+            }
+        }
+        let half = max(2, CGFloat(total) * limit)
+        let cx = x + colW / 2
+        let isPlayed = cx < head
+        if dots {
+            var y = middle - half + pitch / 2
+            while y < middle + half {
+                let dot = CGRect(x: cx - radius, y: y - radius, width: radius * 2, height: radius * 2)
+                if isPlayed { played.addEllipse(in: dot) } else { ahead.addEllipse(in: dot) }
+                y += pitch
+            }
+        } else {
+            let column = CGRect(x: x, y: middle - half, width: max(1, colW - 0.6), height: half * 2)
+            if isPlayed { played.addRect(column) } else { ahead.addRect(column) }
+        }
+    }
+    ctx.fill(played, with: .color(s.dim))
+    ctx.fill(ahead, with: .color(s.ink))
+
+    // Петля: скобки, как в макете, а не заливка.
+    if w.loopIn >= 0 && w.loopOut > w.loopIn {
+        let x0 = xOf(w.loopIn), x1 = xOf(w.loopOut)
+        let color = w.loopOn ? s.loop : s.dim
+        var brackets = Path()
+        let arm: CGFloat = 10
+        brackets.move(to: CGPoint(x: x0 + arm, y: waveTop + 2))
+        brackets.addLine(to: CGPoint(x: x0, y: waveTop + 2))
+        brackets.addLine(to: CGPoint(x: x0, y: size.height - 2))
+        brackets.addLine(to: CGPoint(x: x0 + arm, y: size.height - 2))
+        brackets.move(to: CGPoint(x: x1 - arm, y: waveTop + 2))
+        brackets.addLine(to: CGPoint(x: x1, y: waveTop + 2))
+        brackets.addLine(to: CGPoint(x: x1, y: size.height - 2))
+        brackets.addLine(to: CGPoint(x: x1 - arm, y: size.height - 2))
+        ctx.stroke(brackets, with: .color(color), lineWidth: 2)
+        if x1 - x0 > 70, w.beatFrames > 1 {
+            let beats = Int(((w.loopOut - w.loopIn) / w.beatFrames).rounded())
+            ctx.draw(Text("LOOP \(beats)").font(s.numberFont).foregroundColor(color),
+                     at: CGPoint(x: (x0 + x1) / 2, y: waveTop + 22))
+        }
+    }
+
+    // Хот-кью: квадратики снизу с буквой, как в макете.
+    let letters = Array("ABCDEFGH")
+    var marks: [(Double, Color, String)] = []
+    if w.cue >= 0 { marks.append((w.cue, s.cue, "CUE")) }
+    for (i, frame) in w.hotCues.enumerated() {
+        if let frame, i < s.cueColors.count, i < letters.count {
+            marks.append((frame, s.cueColors[i], String(letters[i])))
+        }
+    }
+    for (frame, color, label) in marks {
+        let x = xOf(frame)
+        guard x >= -20 && x <= size.width else { continue }
+        ctx.fill(Path(CGRect(x: x, y: waveTop, width: 1, height: waveH)), with: .color(color))
+        let box = CGRect(x: x, y: size.height - 18,
+                         width: label.count > 1 ? 34 : 18, height: 18)
+        ctx.fill(Path(box), with: .color(color))
+        ctx.draw(Text(label).font(s.numberFont).foregroundColor(s.labelInk),
+                 at: CGPoint(x: box.midX, y: box.midY))
+    }
+
+    // Бегунок: линия и квадрат сверху.
+    let headColor = s.playhead ?? s.accent
+    ctx.fill(Path(CGRect(x: head - 1, y: 0, width: 2, height: size.height)), with: .color(headColor))
+    ctx.fill(Path(CGRect(x: head - 5, y: 0, width: 10, height: 10)), with: .color(headColor))
+}
+
+/// Ручка из точек по макету Nothing: 25 точек на дуге в 270°, пройденные
+/// крупные и в цвет текста, остальные мелкие и бледные; стрелка от центра
+/// и красная ось. Живёт рядом с волной, чтобы её тоже можно было
+/// отрисовать на Mac и посмотреть, не ставя приложение на iPad.
+func drawDotKnob(_ ctx: inout GraphicsContext, size: CGSize, fraction: Double,
+                 ink: Color, idle: Color, axis: Color) {
+    let count = 25
+    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+    let r = min(size.width, size.height) / 2 - 6
+    let part = max(0, min(1, fraction))
+    let passed = Int((Double(count - 1) * part).rounded())
+    func point(_ degrees: Double, _ radius: CGFloat) -> CGPoint {
+        let a = degrees * .pi / 180
+        return CGPoint(x: c.x + cos(a) * radius, y: c.y - sin(a) * radius)
+    }
+    var on = Path(), off = Path()
+    for i in 0..<count {
+        let p = point(225 - 270 * Double(i) / Double(count - 1), r)
+        let rad: CGFloat = i <= passed ? 2 : 1.4
+        let dot = CGRect(x: p.x - rad, y: p.y - rad, width: rad * 2, height: rad * 2)
+        if i <= passed { on.addEllipse(in: dot) } else { off.addEllipse(in: dot) }
+    }
+    ctx.fill(off, with: .color(idle))
+    ctx.fill(on, with: .color(ink))
+    var needle = Path()
+    needle.move(to: c)
+    needle.addLine(to: point(225 - 270 * part, r - 10))
+    ctx.stroke(needle, with: .color(ink), lineWidth: 2)
+    ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)),
+             with: .color(axis))
+}
+
 /// Статичная часть обзора: сам рисунок трека целиком.
 func drawOverviewBars(_ ctx: inout GraphicsContext, size: CGSize, _ o: OverviewInput, _ s: WaveStyle) {
     guard !o.bars.isEmpty else {
         ctx.fill(Path(CGRect(x: 0, y: size.height / 2 - 1, width: size.width, height: 2)),
                  with: .color(s.dim))
+        return
+    }
+    if s.dotted {
+        // Макет показывает весь трек сегментами с просветом; высоту сегмента
+        // оставляем по громкости, иначе пропадёт структура трека.
+        let slot: CGFloat = 14
+        let count = max(1, Int(size.width / slot))
+        var segs = Path()
+        let middle = size.height / 2
+        for i in 0..<count {
+            let from = i * o.bars.count / count
+            let to = max(from + 1, (i + 1) * o.bars.count / count)
+            var peak: Float = 0
+            for b in from..<min(to, o.bars.count) { peak = max(peak, o.bars[b]) }
+            let h = max(2, CGFloat(peak) * (middle - 1))
+            segs.addRect(CGRect(x: CGFloat(i) * slot, y: middle - h,
+                                width: slot - 2, height: h * 2))
+        }
+        ctx.fill(segs, with: .color(s.ink))
         return
     }
     let w = size.width / CGFloat(o.bars.count)
@@ -286,8 +489,14 @@ func drawOverviewMarks(_ ctx: inout GraphicsContext, size: CGSize,
         ctx.fill(Path(CGRect(x: x0, y: 0, width: max(1, x1 - x0), height: size.height)),
                  with: .color(s.loop.opacity(0.3)))
     }
-    ctx.fill(Path(CGRect(x: 0, y: 0, width: playedX, height: size.height)),
-             with: .color(s.bg.opacity(0.6)))
+    if s.dotted {
+        // В макете пройденное чёрное, а остаток бледный: гасим правую часть.
+        ctx.fill(Path(CGRect(x: playedX, y: 0, width: size.width - playedX, height: size.height)),
+                 with: .color(s.bg.opacity(0.62)))
+    } else {
+        ctx.fill(Path(CGRect(x: 0, y: 0, width: playedX, height: size.height)),
+                 with: .color(s.bg.opacity(0.6)))
+    }
     if total > 0 {
         for (i, frame) in cues.enumerated() {
             guard let frame, i < s.cueColors.count else { continue }

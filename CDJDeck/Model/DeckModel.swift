@@ -54,6 +54,9 @@ final class DeckModel: ObservableObject {
     @Published var fileRate = 44_100.0
     @Published var totalFrames = 0.0
     @Published var loading = false
+    /// Что именно читается: экран загрузки без названия выглядит как зависание.
+    @Published var loadingTitle = ""
+    @Published var loadingNote = ""
     @Published var bpm = 0.0
     @Published var bpmConfidence = 0.0
     @Published var beatFrames = 0.0
@@ -682,6 +685,11 @@ final class DeckModel: ObservableObject {
 
     func load(url: URL, title: String? = nil, artist: String? = nil, scoped: Bool = true) {
         loading = true
+        loadingTitle = title ?? url.deletingPathExtension().lastPathComponent
+        loadingNote = settings.autoAnalyse ? "ЧИТАЮ ФАЙЛ И ИЩУ ТЕМП" : "ЧИТАЮ ФАЙЛ"
+        // Нажатие в библиотеке должно куда-то вести, иначе непонятно, что трек
+        // вообще взяли: уходим на плеер сразу, не дожидаясь чтения.
+        screen = .player
         error = nil
         cover = nil
         loadSerial += 1
@@ -725,6 +733,8 @@ final class DeckModel: ObservableObject {
     func analyseAgain() {
         guard let track = current, !loading else { return }
         loading = true
+        loadingTitle = trackTitle
+        loadingNote = "ИЩУ ТЕМП"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = BeatAnalyzer.analyze(mono: track.left, frames: track.frames, rate: track.rate)
             DispatchQueue.main.async {

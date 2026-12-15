@@ -2,12 +2,15 @@ import SwiftUI
 
 /// The deck itself: track, waveform, cues and the transport.
 struct PlayerView: View {
+    @Environment(\.theme) var t
     @State private var zoom = 8.0
 
     var body: some View {
         VStack(spacing: 12) {
             TopRow().frame(height: 86)
-            WavePanel(zoom: $zoom).frame(height: 286)
+            // С навигацией сверху по высоте тесно: волне достаётся меньше,
+            // зато нижние панели не поджимаются.
+            WavePanel(zoom: $zoom).frame(height: t.topNav ? 248 : 286)
             HotCueRow().frame(height: 54)
             HStack(spacing: 12) {
                 LoopPanel()
@@ -113,7 +116,7 @@ struct WavePanel: View {
     var body: some View {
         VStack(spacing: 6) {
             ZoomWave(seconds: zoom)
-                .frame(height: 204)
+                .frame(maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(t.line, lineWidth: 1.5))
                 .overlay(alignment: .topTrailing) {

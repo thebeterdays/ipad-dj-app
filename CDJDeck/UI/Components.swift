@@ -25,7 +25,7 @@ struct PadButton: View {
             }
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .foregroundColor(on ? t.ink : t.text)
-            .card(radius: 12, fill: on ? fill : t.inset)
+            .card(radius: t.padRadius, fill: on ? fill : t.inset)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -94,9 +94,9 @@ struct Knob: View {
         return (value - range.lowerBound) / span
     }
 
-    var body: some View {
-        VStack(spacing: 4) {
-            ZStack {
+    /// Обычная ручка: кольцо, дуга хода и стрелка.
+    private var knobFace: some View {
+        ZStack {
                 Circle().fill(t.inset)
                 Circle().stroke(t.line, lineWidth: 1.5)
                 // Travel arc.
@@ -117,6 +117,20 @@ struct Knob: View {
                     .frame(width: 3, height: size * 0.3)
                     .offset(y: -size * 0.17)
                     .rotationEffect(.degrees(-126 + 252 * fraction))
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                if t.dotted {
+                    Canvas { ctx, size in
+                        drawDotKnob(&ctx, size: size, fraction: fraction,
+                                    ink: tint, idle: t.line, axis: t.accentText)
+                    }
+                } else {
+                    knobFace
+                }
                 Text(caption ?? "")
                     .font(.mono(12))
                     .offset(y: size * 0.3)
@@ -262,7 +276,7 @@ struct SegmentRow<Value: Hashable>: View {
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, minHeight: height)
                         .foregroundColor(option.value == selected ? t.ink : t.text)
-                        .background(RoundedRectangle(cornerRadius: 10)
+                        .background(RoundedRectangle(cornerRadius: min(t.pillRadius, height / 2))
                             .fill(option.value == selected ? tint : Color.clear))
                 }
                 .buttonStyle(.plain)
